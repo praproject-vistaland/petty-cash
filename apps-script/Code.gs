@@ -4,10 +4,13 @@
  * Data periode & pengaturan di sheet APP_PERIODE dan APP_CONFIG,
  * dan foto struk di folder Google Drive "Petty Cash - Foto Struk".
  *
- * Pasang: Extensions > Apps Script, tempel file ini, isi PIN di bawah,
+ * Akun: satu admin (nama & PIN di bawah) dan akun PIC yang dikelola admin dari aplikasi (sheet APP_AKUN).
+ *
+ * Pasang: Extensions > Apps Script, tempel file ini, isi ADMIN_NAME & ADMIN_PIN di bawah,
  * lalu Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
  */
-const PIN = 'GANTI-PIN-INI';            // samakan dengan PIN yang diisi di aplikasi
+const ADMIN_NAME = 'Sovie';             // nama login admin
+const ADMIN_PIN = 'GANTI-PIN-INI';      // PIN admin, jangan dibagikan
 const FOLDER_NAME = 'Petty Cash - Foto Struk';
 const FORM_SHEET = 'FORM UTAMA';     // sheet bon (dibaca & ditulis aplikasi)
 
@@ -20,18 +23,74 @@ function doPost(e) {
   return handle_(body);
 }
 
+/* ---------- accounts ---------- */
+const AKUN_COLS = ['Nama', 'PIN', 'Peran', 'Aktif'];
+function readUsers_() {
+  const sh = sheet_('APP_AKUN', AKUN_COLS), n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, 4).getDisplayValues().filter(r => r[0]).map(r => ({
+    name: String(r[0]).trim(), pin: String(r[1]).trim(), role: String(r[2]).trim().toLowerCase() === 'admin' ? 'admin' : 'pic',
+    active: String(r[3]).trim().toLowerCase() !== 'tidak' && String(r[3]).toUpperCase() !== 'FALSE' }));
+}
+function writeUsers_(list) {
+  const sh = sheet_('APP_AKUN', AKUN_COLS);
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 4).clearContent();
+  sh.getRange('B:B').setNumberFormat('@');
+  const rows = list.filter(u => u.name && u.pin).map(u => [u.name.trim(), String(u.pin).trim(), u.role === 'admin' ? 'admin' : 'pic', u.active === false ? 'Tidak' : 'Ya']);
+  if (rows.length) sh.getRange(2, 1, rows.length, 4).setValues(rows);
+}
+/** Who is calling: {name, role} or null. */
+function auth_(req) {
+  const name = String(req.user || '').trim(), pin = String(req.pin || '').trim();
+  if (!name || !pin) return null;
+  if (name.toLowerCase() === ADMIN_NAME.toLowerCase() && pin === ADMIN_PIN) return { name: ADMIN_NAME, role: 'admin' };
+  const u = readUsers_().find(x => x.active && x.name.toLowerCase() === name.toLowerCase() && x.pin === pin);
+  return u ? { name: u.name, role: u.role } : null;
+}
+/** First date a PIC may write: the start of the running period (or the day after the last closed one). */
+function openFrom_() {
+  const per = (getJson_('APP_PERIODE', []) || []).slice().sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
+  const L = per[per.length - 1];
+  if (!L) return '';
+  if (!L.rows) return L.start;
+  const d = new Date(L.end + 'T00:00:00'); d.setDate(d.getDate() + 1);
+  return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+}
+function deny_() { throw new Error('Tidak diizinkan: hanya admin yang bisa mengubah ini'); }
+/** A PIC may only touch their own bon in the running period. */
+function checkPic_(me, items, ids) {
+  const from = openFrom_(), cur = {};
+  readBons_().forEach(b => cur[b.id] = b);
+  (items || []).forEach(b => {
+    const old = cur[b.id];
+    if (old && old.by !== me.name) deny_();
+    if (b.d < from || (old && old.d < from)) deny_();
+    b.by = me.name;
+  });
+  (ids || []).forEach(id => { const old = cur[id]; if (old && (old.by !== me.name || old.d < from)) deny_(); });
+}
+
 function handle_(req) {
-  if (String(req.pin || '') !== PIN) return out_({ ok: false, error: 'pin' });
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
+    const me = auth_(req);
+    if (!me) return out_({ ok: false, error: 'pin' });
+    const admin = me.role === 'admin';
+    const adminOnly = ['putPeriodes', 'syncForm', 'putConfig', 'import', 'getUsers', 'putUsers'];
+    if (!admin && adminOnly.indexOf(req.action) >= 0) deny_();
     switch (req.action) {
-      case 'all': return out_({ ok: true, data: readAll_() });
-      case 'putBons': putBons_(req.items || []); return out_({ ok: true });
-      case 'delBons': delBons_(req.ids || []); return out_({ ok: true });
+      case 'all': { const d = readAll_(); d.me = me; d.openFrom = openFrom_(); if (admin) d.users = readUsers_(); return out_({ ok: true, data: d }); }
+      case 'putBons':
+        if (!admin) checkPic_(me, req.items);
+        else (req.items || []).forEach(b => { if (!b.by) b.by = me.name; });
+        putBons_(req.items || []); return out_({ ok: true });
+      case 'delBons': if (!admin) checkPic_(me, null, req.ids); delBons_(req.ids || []); return out_({ ok: true });
       case 'putPeriodes': setJson_('APP_PERIODE', req.list || []); syncFormUtama_(); return out_({ ok: true });
       case 'syncForm': return out_({ ok: true, rows: syncFormUtama_() });
       case 'putConfig': setJson_('APP_CONFIG', req.config || {}); return out_({ ok: true });
+      case 'getUsers': return out_({ ok: true, users: readUsers_() });
+      case 'putUsers': writeUsers_((req.users || []).filter(u => String(u.name).toLowerCase() !== ADMIN_NAME.toLowerCase())); return out_({ ok: true });
       case 'uploadFoto': return out_({ ok: true, id: uploadFoto_(req) });
       case 'getFoto': return out_({ ok: true, data: getFoto_(req.id) });
       case 'delFoto': delFoto_(req.id); return out_({ ok: true });
@@ -62,7 +121,7 @@ function sheet_(name, header) {
 /* ---------- bon: stored directly in FORM UTAMA ----------
  * The sheet is the single source of truth: rows typed by hand appear in the app, rows from the app appear here.
  * Columns found by header name: No. | Tanggal | Kategori | Keperluan | Nilai | Keterangan | Reimburse,
- * plus three helper columns added once to the right: ID Aplikasi (hidden) | Tanpa Struk | Foto Struk.
+ * plus helper columns added once to the right: ID Aplikasi (hidden) | Tanpa Struk | Foto Struk | Diinput Oleh.
  * Other columns (e.g. Periode) and other sheets are never touched. */
 function form_() {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FORM_SHEET);
@@ -75,7 +134,7 @@ function form_() {
     if (row.indexOf('keperluan') >= 0 && row.some(v => v.indexOf('tanggal') === 0)) {
       hr = r;
       row.forEach((v, c) => {
-        if (v === 'id aplikasi') col.id = c; else if (v === 'tanpa struk') col.ns = c; else if (v === 'foto struk') col.foto = c;
+        if (v === 'id aplikasi') col.id = c; else if (v === 'tanpa struk') col.ns = c; else if (v === 'foto struk') col.foto = c; else if (v === 'diinput oleh') col.by = c;
         else if (v.indexOf('no') === 0) col.no = c; else if (v.indexOf('tanggal') === 0) col.tgl = c;
         else if (v.indexOf('kategori') === 0) col.kat = c; else if (v.indexOf('keperluan') === 0) col.kep = c;
         else if (v.indexOf('nilai') === 0) col.nil = c; else if (v.indexOf('keterangan') === 0) col.ket = c;
@@ -86,7 +145,7 @@ function form_() {
   if (hr < 0 || col.tgl == null || col.kep == null || col.nil == null) throw new Error('Header FORM UTAMA tidak dikenali');
   // add helper columns once, right of the last used header
   let next = Math.max.apply(null, top[hr].map((v, c) => String(v).trim() ? c : -1)) + 1;
-  [['id', 'ID Aplikasi'], ['ns', 'Tanpa Struk'], ['foto', 'Foto Struk']].forEach(([k, label]) => {
+  [['id', 'ID Aplikasi'], ['ns', 'Tanpa Struk'], ['foto', 'Foto Struk'], ['by', 'Diinput Oleh']].forEach(([k, label]) => {
     if (col[k] == null) {
       if (next >= sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
       sh.getRange(hr + 1, next + 1).setValue(label).setFontWeight('bold');
@@ -127,6 +186,7 @@ function readBons_() {
     const ns = String(g(r, 'ns') || '').trim().toLowerCase();
     if (ns === 'ya' || ns === 'true' || g(r, 'ns') === true || (!ns && /liar/i.test(name))) b.ns = true;
     const f = String(g(r, 'foto') || '').trim(); if (f) b.f = f.split(',').map(x => x.trim()).filter(String);
+    const by = String(g(r, 'by') || '').trim(); if (by) b.by = by;
     out.push(b);
   });
   if (wrote) rng.setValues(vals);
@@ -149,9 +209,9 @@ function writeBons_(bons) {
       const p = b.d.split('-');
       set('no', i + 1); set('tgl', new Date(+p[0], +p[1] - 1, +p[2])); set('kat', b.k); set('kep', b.n);
       set('nil', Number(b.v) || 0); set('ket', b.ket || ''); set('rei', !!(cutoff && b.d <= cutoff));
-      set('id', b.id); set('ns', b.ns ? 'Ya' : ''); set('foto', (b.f || []).join(','));
+      set('id', b.id); set('ns', b.ns ? 'Ya' : ''); set('foto', (b.f || []).join(',')); set('by', b.by || '');
     } else {
-      ['no', 'tgl', 'kat', 'kep', 'nil', 'ket', 'id', 'ns', 'foto'].forEach(k => set(k, '')); set('rei', false);
+      ['no', 'tgl', 'kat', 'kep', 'nil', 'ket', 'id', 'ns', 'foto', 'by'].forEach(k => set(k, '')); set('rei', false);
     }
   }
   rng.setValues(vals);
@@ -162,7 +222,7 @@ function writeBons_(bons) {
 function putBons_(items) {
   const bons = readBons_(), byId = {};
   bons.forEach((b, i) => byId[b.id] = i);
-  items.forEach(b => { if (byId[b.id] != null) bons[byId[b.id]] = b; else bons.push(b); });
+  items.forEach(b => { const i = byId[b.id]; if (i != null) { if (!b.by && bons[i].by) b.by = bons[i].by; bons[i] = b; } else bons.push(b); });
   writeBons_(bons);
   items.forEach(nameFotos_);
 }

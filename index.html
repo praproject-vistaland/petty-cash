@@ -215,18 +215,23 @@ function kasNow(){const L=lastP();if(!L)return{kas:+S.cfg.plafon||0,after:[]};co
 
 /* ---------- storage: Google Sheet via Apps Script, cached offline ---------- */
 const LS='pettycash-cache-v1',LSO='pettycash-outbox-v1',LSA='pettycash-api-v1';let perT=null,cfgT=null,flushing=false,base={};
-const api=()=>{try{return JSON.parse(localStorage.getItem(LSA)||'null')}catch(e){return null}};
-function lsSave(){try{localStorage.setItem(LS,JSON.stringify({months:S.months,periods:S.periods,cfg:S.cfg,base}))}catch(e){}}
-function lsLoad(){try{const o=JSON.parse(localStorage.getItem(LS)||'null');if(o){S.months=o.months||{};S.periods=o.periods||[];S.cfg={...DEF,...(o.cfg||{})};base=o.base||{}}}catch(e){}}
+const api=()=>{try{const a=JSON.parse(localStorage.getItem(LSA)||'null');return a&&a.url&&a.user&&a.pin?a:null}catch(e){return null}};
+const apiUrl=()=>{try{return (JSON.parse(localStorage.getItem(LSA)||'null')||{}).url||''}catch(e){return ''}};
+const ADM=()=>!S.me||S.me.role==='admin';
+const canEdit=b=>ADM()||(!!S.me&&b.by===S.me.name&&b.d>=(S.openFrom||''));
+function lsSave(){try{localStorage.setItem(LS,JSON.stringify({months:S.months,periods:S.periods,cfg:S.cfg,base,me:S.me,openFrom:S.openFrom,users:S.users}))}catch(e){}}
+function lsLoad(){try{const o=JSON.parse(localStorage.getItem(LS)||'null');if(o){S.months=o.months||{};S.periods=o.periods||[];S.cfg={...DEF,...(o.cfg||{})};base=o.base||{};S.me=o.me||null;S.openFrom=o.openFrom||'';S.users=o.users||null}}catch(e){}}
 const outbox=()=>{try{return JSON.parse(localStorage.getItem(LSO)||'[]')}catch(e){return[]}};
 const setOut=o=>{try{localStorage.setItem(LSO,JSON.stringify(o))}catch(e){}};
-async function call(body,a){a=a||api();if(!a)throw new Error('belum_tersambung');const r=await fetch(a.url,{method:'POST',body:JSON.stringify({...body,pin:a.pin}),redirect:'follow'});
-  if(!r.ok)throw new Error('http '+r.status);const j=await r.json();if(!j.ok)throw new Error(j.error==='pin'?'PIN salah':j.error||'gagal');return j}
+async function call(body,a){a=a||api();if(!a)throw new Error('Belum masuk');const r=await fetch(a.url,{method:'POST',body:JSON.stringify({...body,user:a.user,pin:a.pin}),redirect:'follow'});
+  if(!r.ok)throw new Error('http '+r.status);const j=await r.json();
+  if(!j.ok){const e=new Error(j.error==='pin'?'Nama atau PIN salah':j.error||'gagal');e.forbid=/^Tidak diizinkan/.test(j.error||'')||j.error==='pin';throw e}return j}
 function enqueue(op){let o=outbox();if(op.action==='putPeriodes'||op.action==='putConfig')o=o.filter(x=>x.action!==op.action);o.push(op);setOut(o);lsSave();setSync();flush()}
 async function flush(){if(flushing||!api())return;flushing=true;setSync();
-  try{let o=outbox();while(o.length){await call(o[0]);o=outbox();o.shift();setOut(o);setSync()}S.err='';}
+  let drop=false;
+  try{let o=outbox();while(o.length){try{await call(o[0])}catch(e){if(!e.forbid)throw e;toast(e.message);drop=true}o=outbox();o.shift();setOut(o);setSync()}S.err='';}
   catch(e){S.err=e.message;clearTimeout(S.rt);S.rt=setTimeout(flush,15000)}
-  flushing=false;setSync()}
+  flushing=false;setSync();if(drop)setTimeout(pull,300)}
 function saveMonth(ym){const cur=S.months[ym]||[];const put=[],del=[];const ids=new Set(cur.map(b=>b.id));
   for(const b of cur){const j=JSON.stringify(b);if(base[b.id]!==j){put.push(b);base[b.id]=j}}
   for(const id in base){if(!ids.has(id)&&base[id]&&JSON.parse(base[id]).d.slice(0,7)===ym&&!findBon(id)){del.push(id);delete base[id]}}
@@ -234,16 +239,17 @@ function saveMonth(ym){const cur=S.months[ym]||[];const put=[],del=[];const ids=
 function savePeriods(now){clearTimeout(perT);const f=()=>enqueue({action:'putPeriodes',list:JSON.parse(JSON.stringify(S.periods))});if(now)f();else perT=setTimeout(f,600)}
 function saveCfg(){clearTimeout(cfgT);cfgT=setTimeout(()=>enqueue({action:'putConfig',config:{...S.cfg}}),500)}
 function applyAll(d){const m={};base={};for(const b of d.bon||[]){(m[b.d.slice(0,7)]=m[b.d.slice(0,7)]||[]).push(b);base[b.id]=JSON.stringify(b)}
-  S.months=m;S.periods=d.periode||[];S.cfg={...DEF,...(d.config||{})};lsSave()}
+  S.months=m;S.periods=d.periode||[];S.cfg={...DEF,...(d.config||{})};S.me=d.me||S.me;S.openFrom=d.openFrom||'';if(d.users)S.users=d.users;lsSave()}
 async function pull(){if(!api())return;if(outbox().length){await flush();if(outbox().length)return}
   try{const j=await call({action:'all'});if(outbox().length)return;applyAll(j.data);S.err='';S.loaded=1}catch(e){S.err=e.message}setSync();render()}
-async function init(){lsLoad();S.loaded=!!Object.keys(S.months).length;setSync();render();
+async function init(){try{const q=new URLSearchParams(location.search).get('api');if(q&&/^https:\/\/script\.google(usercontent)?\.com\//.test(q)){const o=JSON.parse(localStorage.getItem(LSA)||'{}')||{};if(o.url!==q)localStorage.setItem(LSA,JSON.stringify({url:q}));history.replaceState(null,'',location.pathname+location.hash)}}catch(e){}
+  lsLoad();S.loaded=!!Object.keys(S.months).length;setSync();render();
   addEventListener('online',()=>{S.err='';pull()});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pull()});
   setInterval(()=>{if(document.visibilityState==='visible'&&!S.sheet)pull()},60000);
   $('sync').addEventListener('click',async()=>{if(!api())return;toast('Memuat ulang dari Google Sheet…');await pull();toast(S.err?'Gagal: '+S.err:'Data terbaru dimuat')});
-  if(!api()){if(tab()!=='atur')location.hash='#atur';return}await pull()}
+  if(!api()){if(tab()!=='atur')location.hash='#atur';render();return}await pull()}
 function setSync(){const e=$('sync');const n=outbox().length;
-  if(!api()){e.textContent='Belum tersambung'}else if(n){e.textContent=(S.err?'Offline · ':'Menyimpan · ')+n+' tertunda';e.title=S.err||''}else if(S.err){e.textContent='Offline';e.title=S.err}else{e.textContent='Tersimpan';e.title=''}
+  if(!api()){e.textContent=apiUrl()?'Belum masuk':'Belum tersambung'}else if(n){e.textContent=(S.err?'Offline · ':'Menyimpan · ')+n+' tertunda';e.title=S.err||''}else if(S.err){e.textContent='Offline';e.title=S.err}else{e.textContent='Tersimpan';e.title=''}
   $('sub').textContent=titleCase(S.cfg.proyek)||'Laporan kas kecil'}
 const titleCase=s=>String(s||'').toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
 
@@ -267,7 +273,9 @@ function render(){const t=tab();document.querySelectorAll('nav.tabs a').forEach(
 function vHome(){const{kas,after,L}=kasNow();const pl=+S.cfg.plafon||1000000;const bon=Math.max(0,pl-kas);
   const pk=Math.max(0,Math.min(100,kas/pl*100)),pb=Math.max(0,Math.min(100-pk,bon/pl*100));
   let h='<section class="card cash"><div class="lbl">Uang petty cash di tangan</div><div class="big">Rp '+rp(kas)+'</div><div class="bar" role="img" aria-label="Uang di tangan vs bon menunggu reimburse"><i style="width:'+pk+'%;background:#dff1f7"></i><i style="width:'+pb+'%;background:#ff4f93"></i></div><div class="legend"><span><span class="dot" style="background:#dff1f7"></span>Uang <b>'+rp(kas)+'</b></span><span><span class="dot" style="background:#ff4f93"></span>Bon menunggu reimburse <b>'+rp(bon)+'</b></span><span style="opacity:.75">Plafon '+rp(pl)+'</span></div></section>';
-  if(L&&L.end<today())h+='<div class="banner">Periode <b>'+esc(fRange(L.start,L.end))+'</b> sudah lewat'+(after.length?' dan ada <b>'+after.length+' bon</b> baru (Rp '+rp(after.reduce((s,b)=>s+b.v,0))+')':'')+'. <a href="#laporan">Mulai periode baru →</a></div>';
+  if(ADM()&&L&&L.end<today())h+='<div class="banner">Periode <b>'+esc(fRange(L.start,L.end))+'</b> sudah lewat'+(after.length?' dan ada <b>'+after.length+' bon</b> baru (Rp '+rp(after.reduce((s,b)=>s+b.v,0))+')':'')+'. <a href="#laporan">Mulai periode baru →</a></div>';
+  if(ADM()&&L){const ot=allBon().filter(b=>b.by&&S.me&&b.by!==S.me.name&&b.d>=(S.openFrom||L.start));if(ot.length){const by={};ot.forEach(b=>{by[b.by]=(by[b.by]||0)+1});h+='<div class="banner"><b>'+ot.length+' bon</b> dari '+Object.keys(by).map(k=>esc(k)+' ('+by[k]+')').join(', ')+' di periode berjalan · Rp '+rp(ot.reduce((s,b)=>s+b.v,0))+'. <a href="#bon">Cek bon →</a></div>'}}
+  if(!ADM()&&S.me)h+='<p class="mut sm" style="margin:-4px 0 12px">Masuk sebagai <b>'+esc(S.me.name)+'</b> (PIC). Bon bisa diinput mulai '+esc(fShort(S.openFrom||today()))+'.</p>';
   h+='<div class="qa"><a href="#bon" data-act="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Tambah bon</a><a href="#tanpa-struk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5zM9 13h6M9 17h4"/></svg>Form tanpa struk</a><a href="#laporan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7"/></svg>Laporan mingguan</a></div>';
   if(L){const c=calc(L);const bk={};for(const b of bonIn(L.start,L.end))bk[katOf(b.k)]=(bk[katOf(b.k)]||0)+b.v;const mx=Math.max(1,...Object.values(bk));
     h+='<section class="card"><div class="row sp"><div><div class="mut sm">Periode terakhir</div><b class="num">'+esc(fRange(L.start,L.end))+'</b></div><a class="btn" href="#laporan" data-act="openp" data-id="'+esc(L.id)+'">Buka</a></div><div style="margin-top:10px">'+
@@ -280,7 +288,7 @@ function vHome(){const{kas,after,L}=kasNow();const pl=+S.cfg.plafon||1000000;con
 function groupDays(list){const m=new Map();for(const b of list){if(!m.has(b.d))m.set(b.d,[]);m.get(b.d).push(b)}return[...m.entries()]}
 function dayCard([d,items]){const tot=items.reduce((s,b)=>s+(+b.v||0),0),ns=items.filter(b=>b.ns).length,st=statusOf(d);
   return '<div class="day"><div class="dh"><b class="g1">'+esc(fDay(d))+'</b>'+(ns?'<span class="tag ns">'+ns+' tanpa struk</span>':'')+'<span class="num nw">Rp '+rp(tot)+'</span><button class="btn ghost" style="min-height:36px;padding:0 10px" data-act="copyday" data-d="'+d+'" aria-label="Salin bon tanggal ini">Salin</button></div>'+
-  items.map(b=>'<button class="it" data-act="edit" data-id="'+esc(b.id)+'"><span class="n">'+esc(b.n)+'</span><span class="v">'+rp(b.v)+'</span><span class="m"><span class="tag">'+esc(b.k)+'</span>'+(b.ns?'<span class="tag ns">Tanpa struk</span>':'')+((b.f||[]).length?'<span class="tag">Foto '+b.f.length+'</span>':'')+(b.ket?'<span>'+esc(b.ket)+'</span>':'')+'</span></button>').join('')+
+  items.map(b=>'<button class="it" data-act="edit" data-id="'+esc(b.id)+'"><span class="n">'+esc(b.n)+'</span><span class="v">'+rp(b.v)+'</span><span class="m"><span class="tag">'+esc(b.k)+'</span>'+(b.ns?'<span class="tag ns">Tanpa struk</span>':'')+((b.f||[]).length?'<span class="tag">Foto '+b.f.length+'</span>':'')+(b.by?'<span>oleh '+esc(b.by)+'</span>':'')+(b.ket?'<span>'+esc(b.ket)+'</span>':'')+'</span></button>').join('')+
   '<div class="sm mut" style="padding:6px 14px 10px">'+esc(st[1])+'</div></div>'}
 
 function wkStart(s){const d=pd(s);return addD(s,-((d.getDay()-3+7)%7))}
@@ -307,25 +315,35 @@ function vNs(){const ps=periods().reverse();const sel=S.nsP||'';const p=ps.find(
   return h}
 
 function vLap(){const ps=periods();const{after,L}=kasNow();let h='';
-  if(L&&!L.rows&&(L.end<today()||after.length))h+='<div class="banner">'+(after.length?'<b>'+after.length+' bon</b> (Rp '+rp(after.reduce((s,b)=>s+b.v,0))+') tercatat setelah '+esc(fShort(L.end))+'. ':'Periode berjalan sudah lewat. ')+'Tutup periode lalu dan mulai yang baru.<div style="margin-top:8px"><button class="btn pri" data-act="newp">Mulai periode baru</button></div></div>';
-  if(!L)h+='<div class="card"><p>Belum ada periode laporan.</p><button class="btn pri" data-act="firstp">Buat periode pertama</button></div>';
-  if(L&&L.rows)h+='<div class="banner">Periode terakhir sudah ditutup. <button class="btn pri" style="margin-top:8px" data-act="newp">Mulai periode baru</button></div>';
+  if(ADM()&&L&&!L.rows&&(L.end<today()||after.length))h+='<div class="banner">'+(after.length?'<b>'+after.length+' bon</b> (Rp '+rp(after.reduce((s,b)=>s+b.v,0))+') tercatat setelah '+esc(fShort(L.end))+'. ':'Periode berjalan sudah lewat. ')+'Tutup periode lalu dan mulai yang baru.<div style="margin-top:8px"><button class="btn pri" data-act="newp">Mulai periode baru</button></div></div>';
+  if(!L&&ADM())h+='<div class="card"><p>Belum ada periode laporan.</p><button class="btn pri" data-act="firstp">Buat periode pertama</button></div>';
+  if(ADM()&&L&&L.rows)h+='<div class="banner">Periode terakhir sudah ditutup. <button class="btn pri" style="margin-top:8px" data-act="newp">Mulai periode baru</button></div>';
   h+='<div class="card" style="padding:0;overflow:hidden"><div class="plist">'+ps.slice().reverse().map(p=>{const c=calc(p);return '<a data-act="openp" data-id="'+esc(p.id)+'" tabindex="0"><b class="num">'+esc(fRange(p.start,p.end))+'</b><span class="num nw">Rp '+rp(c.kredit)+'</span><span class="sm mut">Saldo akhir '+rp(c.akhir)+'</span><span class="sm r">'+(p.rows?'<span class="tag">Ditutup</span>':'<span class="tag ns">Berjalan</span>')+'</span></a>'}).join('')+'</div></div>';
   return h}
 
 function vAtur(){const c=S.cfg;const F=(k,l,t)=>'<label class="fl" for="cf_'+k+'">'+l+'</label><input class="f" id="cf_'+k+'" data-cf="'+k+'" '+(t?'inputmode="numeric"':'')+' value="'+esc(t?rp(c[k]):c[k])+'">';
   const all=allBon();const tot=all.reduce((s,b)=>s+(+b.v||0),0);
-  const A=api()||{};
-  return '<section class="card"><h2>Sambungan Google Sheet</h2><p class="mut sm" style="margin:6px 0 4px">Tempel URL Web App dari Apps Script dan PIN-nya. Lihat panduan di README repo.</p>'+
-  '<label class="fl" for="apiU">URL Web App</label><input class="f" id="apiU" placeholder="https://script.google.com/macros/s/…/exec" value="'+esc(A.url||'')+'">'+
-  '<label class="fl" for="apiP">PIN</label><input class="f" id="apiP" type="password" autocomplete="off" value="'+esc(A.pin||'')+'">'+
-  '<div class="acts"><button class="btn ink" data-act="apiSave">'+(A.url?'Simpan &amp; muat ulang data':'Hubungkan')+'</button></div></section>'+
-  (A.url?'<section class="card"><h2>Impor arsip</h2><p class="mut sm" style="margin:6px 0 10px">Pilih file <b>arsip-petty-cash.json</b>. Berisi laporan mingguan lama &amp; pengaturan nama. Bon yang sudah ada di FORM UTAMA tetap dipakai (tidak dobel).</p><label class="btn" style="width:100%"><input type="file" id="impF" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px">Pilih file arsip…</label></section>':'')+
+  const A=api(),U=apiUrl();const adm=ADM();
+  let h='';
+  if(!A){h+='<section class="card"><h2>Masuk</h2><p class="mut sm" style="margin:6px 0 4px">'+(U?'Isi nama dan PIN yang diberikan admin.':'Admin: tempel URL Web App dari Apps Script (lihat README). PIC: buka link yang dikirim admin.')+'</p>'+
+    '<div class="'+(U?'hide':'')+'" id="urlBox"><label class="fl" for="apiU">URL Web App</label><input class="f" id="apiU" placeholder="https://script.google.com/macros/s/…/exec" value="'+esc(U)+'"></div>'+
+    '<label class="fl" for="apiN">Nama</label><input class="f" id="apiN" autocomplete="username" value="'+esc((S.me&&S.me.name)||'')+'">'+
+    '<label class="fl" for="apiP">PIN</label><input class="f" id="apiP" type="password" inputmode="numeric" autocomplete="current-password">'+
+    '<div class="acts"><button class="btn ink" data-act="apiSave">Masuk</button>'+(U?'<button class="btn ghost sm" data-act="showUrl">Ganti URL Web App</button>':'')+'</div></section>'}
+  else{h+='<section class="card"><div class="row sp"><div><h2>'+esc(A.user)+'</h2><span class="mut sm">'+(adm?'Admin':'PIC')+' · tersambung ke Google Sheet</span></div><button class="btn" data-act="logout">Keluar</button></div></section>';
+    if(adm){const us=S.users||[];const link=location.origin+location.pathname+'?api='+encodeURIComponent(A.url);
+      h+='<section class="card"><h2>Akun PIC</h2><p class="mut sm" style="margin:6px 0 10px">PIC bisa input bon &amp; foto, mengubah bon miliknya di periode berjalan, dan melihat arsip. Tidak bisa mengubah periode atau pengaturan.</p>'+
+      (us.length?us.map((u,i)=>'<div class="row wrap" style="padding:8px 0;border-top:1px solid var(--line)"><b class="g1">'+esc(u.name)+'</b><input class="f" style="width:110px;min-height:40px" data-upin="'+i+'" value="'+esc(u.pin)+'" aria-label="PIN '+esc(u.name)+'"><label class="row sm" style="gap:6px"><input type="checkbox" data-uact="'+i+'" '+(u.active!==false?'checked':'')+'>Aktif</label><button class="btn dang ghost" style="min-height:40px" data-act="uDel" data-i="'+i+'">Hapus</button></div>').join(''):'<p class="sm mut">Belum ada akun PIC.</p>')+
+      '<div class="grid2" style="margin-top:8px"><div><label class="fl" for="nuN">Nama PIC</label><input class="f" id="nuN" placeholder="mis. Alfian"></div><div><label class="fl" for="nuP">PIN</label><input class="f" id="nuP" inputmode="numeric" placeholder="mis. 4821"></div></div>'+
+      '<div class="acts"><button class="btn pri" data-act="uAdd">Tambah akun PIC</button></div>'+
+      '<label class="fl" for="invL">Link aplikasi untuk PIC (kirim lewat WhatsApp beserta nama &amp; PIN-nya)</label><input class="f" id="invL" readonly value="'+esc(link)+'"><div class="acts"><button class="btn" data-act="copyInv">Salin link</button></div></section>';
+      h+='<section class="card"><h2>Impor arsip</h2><p class="mut sm" style="margin:6px 0 10px">Pilih file <b>arsip-petty-cash.json</b>. Berisi laporan mingguan lama &amp; pengaturan nama. Bon yang sudah ada di FORM UTAMA tetap dipakai (tidak dobel).</p><label class="btn" style="width:100%"><input type="file" id="impF" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px">Pilih file arsip…</label></section>'}}
+  return h+
   '<section class="card" id="instC"><h2>Install di HP</h2><p class="mut sm" style="margin:6px 0 10px" id="instT">'+(isStandalone()?'Aplikasi sudah terpasang.':/iphone|ipad/i.test(navigator.userAgent)?'Di Safari: tekan tombol Bagikan, lalu pilih “Tambah ke Layar Utama”.':'Di Chrome: tekan tombol di bawah, atau menu ⋮ lalu “Install aplikasi”.')+'</p>'+(window.__bip&&!isStandalone()?'<button class="btn pri" style="width:100%" data-act="install">Install aplikasi</button>':'')+'</section>'+
-  '<section class="card"><h2>Data</h2><p class="mut sm" style="margin:6px 0 10px">'+all.length+' bon · total Rp '+rp(tot)+' · '+S.periods.length+' periode. '+(api()?'Tersimpan di Google Sheet Anda; tetap bisa input saat offline dan terkirim otomatis saat online.':'<b>Belum tersambung</b> ke Google Sheet.')+'</p><button class="btn ink" style="width:100%" data-act="xlsx">Unduh Excel (Form Utama + Periode)</button></section>'+
-  '<section class="card"><h2>Kop laporan</h2>'+F('pt','Nama PT')+F('proyek','Proyek')+F('kas','Kas')+F('kota','Kota (tanda tangan)')+F('plafon','Plafon petty cash (Rp)',1)+'</section>'+
+  (!A?'':'<section class="card"><h2>Data</h2><p class="mut sm" style="margin:6px 0 10px">'+all.length+' bon · total Rp '+rp(tot)+' · '+S.periods.length+' periode. '+(api()?'Tersimpan di Google Sheet Anda; tetap bisa input saat offline dan terkirim otomatis saat online.':'<b>Belum tersambung</b> ke Google Sheet.')+'</p><button class="btn ink" style="width:100%" data-act="xlsx">Unduh Excel (Form Utama + Periode)</button></section>')+
+  (!adm||!A?'':'<section class="card"><h2>Kop laporan</h2>'+F('pt','Nama PT')+F('proyek','Proyek')+F('kas','Kas')+F('kota','Kota (tanda tangan)')+F('plafon','Plafon petty cash (Rp)',1)+'</section>'+
   '<section class="card"><h2>Nama &amp; tanda tangan</h2>'+F('pemegang','Pemegang petty cash (Mengajukan)')+F('pemegangPic','PIC pemegang di tabel')+F('pic','PIC perjalanan di tabel')+F('pengaju','Nama yang mengajukan klaim')+F('pengajuSingkat','Nama singkat di rekap transport')+F('penyetuju','Diketahui & disetujui oleh')+F('pemeriksa','Memeriksa (laporan petty cash)')+'</section>'+
-  '<section class="card"><h2>Kode form</h2>'+F('kodeKlaim','Form klaim tanpa bon')+F('kodeRekap','Rekap biaya transport')+'</section>'+
+  '<section class="card"><h2>Kode form</h2>'+F('kodeKlaim','Form klaim tanpa bon')+F('kodeRekap','Rekap biaya transport')+'</section>')+
   ''}
 const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 
@@ -333,17 +351,17 @@ const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigat
 function presets(){const m=new Map();for(const b of allBon().slice(0,200)){const k=b.k+'|'+b.n.trim()+'|'+b.v;m.set(k,(m.get(k)||0)+1)}
   return[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,14).map(([k])=>{const[kk,n,v]=k.split('|');return{k:kk,n,v:+v}})}
 let PRE=[];
-function bonForm(b,isNew){PRE=presets();const names=[...new Set(allBon().map(x=>x.n.trim()))].slice(0,300);
-  const body='<form id="fb" autocomplete="off">'+(isNew?'<label class="fl">Isi cepat dari bon yang sering</label><div class="pres">'+PRE.map((p,i)=>'<button type="button" data-act="preset" data-i="'+i+'">'+esc(p.n)+'<b>'+rp(p.v)+'</b></button>').join('')+'</div>':'')+
-  '<label class="fl" for="bd">Tanggal</label><input class="f" type="date" id="bd" required value="'+esc(b.d)+'">'+
+function bonForm(b,isNew){PRE=presets();const ro=!isNew&&!canEdit(b);const mn=!ADM()&&S.openFrom?' min="'+esc(S.openFrom)+'"':'';const names=[...new Set(allBon().map(x=>x.n.trim()))].slice(0,300);
+  const body='<form id="fb" autocomplete="off">'+(ro?'<div class="banner" style="margin-top:8px">'+(b.by?'Diinput oleh <b>'+esc(b.by)+'</b>. ':'')+'Bon ini hanya bisa diubah oleh admin'+(ADM()?'':' (PIC hanya bisa mengubah bon miliknya di periode berjalan)')+'.</div><fieldset disabled style="border:0;padding:0;margin:0">':'')+(isNew?'<label class="fl">Isi cepat dari bon yang sering</label><div class="pres">'+PRE.map((p,i)=>'<button type="button" data-act="preset" data-i="'+i+'">'+esc(p.n)+'<b>'+rp(p.v)+'</b></button>').join('')+'</div>':'')+
+  '<label class="fl" for="bd">Tanggal</label><input class="f" type="date" id="bd" required'+mn+' value="'+esc(b.d)+'">'+
   '<label class="fl">Kategori</label><div class="seg">'+KAT.map(k=>'<label><input type="radio" name="bk" value="'+k+'" '+(katOf(b.k)===k?'checked':'')+'><span>'+k+'</span></label>').join('')+'</div>'+
   '<label class="fl" for="bn">Keperluan</label><input class="f" id="bn" list="dln" required placeholder="mis. Tol Limo Utama 1" value="'+esc(b.n)+'"><datalist id="dln">'+names.map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'+
   '<label class="fl" for="bv">Nilai (Rp)</label><input class="f num" id="bv" inputmode="numeric" required placeholder="0" value="'+(b.v?rp(b.v):'')+'" style="font-size:22px;font-weight:600">'+
   '<label class="sw" for="bns"><span><b>Tanpa struk / bon</b><br><span class="sm mut">Masuk ke Form Klaim Tanpa Bon</span></span><input type="checkbox" id="bns" '+(b.ns?'checked':'')+'></label>'+
   '<label class="fl" for="bket">Keterangan (opsional)</label><input class="f" id="bket" value="'+esc(b.ket||'')+'">'+
-  '<label class="fl">Foto struk / bon</label><div class="pbtn"><label><input type="file" accept="image/*" capture="environment" id="pcam"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Ambil foto</label><label><input type="file" accept="image/*" multiple id="pgal"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>Dari galeri</label></div><div class="ph" id="phs"></div></form>';
-  const foot=isNew?'<button class="btn g1" data-act="savebon" data-more="1">Simpan + lagi</button><button class="btn pri g1" data-act="savebon">Simpan</button>':'<button class="btn dang" data-act="delbon" aria-label="Hapus bon">Hapus</button><button class="btn pri g1" data-act="savebon">Simpan perubahan</button>';
-  openSheet({type:'bon',id:b.id,isNew,f:[...(b.f||[])],fresh:[],orig:[]},isNew?'Tambah bon':'Ubah bon',body,foot);drawPh();
+  '<label class="fl">Foto struk / bon</label><div class="pbtn'+(ro?' hide':'')+'"><label><input type="file" accept="image/*" capture="environment" id="pcam"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Ambil foto</label><label><input type="file" accept="image/*" multiple id="pgal"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>Dari galeri</label></div><div class="ph" id="phs"></div>'+(ro?'</fieldset>':'')+'</form>';
+  const foot=ro?'<button class="btn g1" data-act="close">Tutup</button>':isNew?'<button class="btn g1" data-act="savebon" data-more="1">Simpan + lagi</button><button class="btn pri g1" data-act="savebon">Simpan</button>':'<button class="btn dang" data-act="delbon" aria-label="Hapus bon">Hapus</button><button class="btn pri g1" data-act="savebon">Simpan perubahan</button>';
+  openSheet({type:'bon',id:b.id,isNew,ro,by:b.by,f:[...(b.f||[])],fresh:[],orig:[]},isNew?'Tambah bon':ro?'Detail bon':'Ubah bon',body,foot);drawPh();
   ['pcam','pgal'].forEach(id=>$(id).addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';fs.forEach(upPhoto)}));
   const bv=$('bv');bv.addEventListener('input',()=>{const n=bv.value.replace(/\D/g,'');bv.value=n?rp(+n):''});
   $('bn').addEventListener('input',e=>{if(/liar/i.test(e.target.value))$('bns').checked=true});
@@ -351,8 +369,9 @@ function bonForm(b,isNew){PRE=presets();const names=[...new Set(allBon().map(x=>
 function readBon(){const n=$('bn').value.trim(),v=+$('bv').value.replace(/\D/g,''),d=$('bd').value;const k=(document.querySelector('input[name=bk]:checked')||{}).value||'Lain-lain';
   if(!d){toast('Isi tanggal');return null}if(!n){toast('Isi keperluan');$('bn').focus();return null}if(!v){toast('Isi nilai');$('bv').focus();return null}
   if(S.sheet.busy){toast('Tunggu, foto masih diunggah…');return null}
-  const o={d,k,n,v,ket:$('bket').value.trim()};if($('bns').checked)o.ns=true;if(S.sheet.f.length)o.f=[...S.sheet.f];return o}
-function drawPh(){const e=$('phs');if(!e||!S.sheet)return;e.innerHTML=S.sheet.f.map(id=>'<div class="th"><img src="'+thumb(id,400)+'" alt="Foto struk" data-act="phview" data-id="'+esc(id)+'" loading="lazy"><button type="button" data-act="phdel" data-id="'+esc(id)+'" aria-label="Hapus foto">×</button></div>').join('')+(S.sheet.busy?'<div class="th up">Mengunggah…</div>':'')}
+  if(!ADM()&&S.openFrom&&d<S.openFrom){toast('PIC hanya bisa input bon mulai '+fShort(S.openFrom));return null}
+  const o={d,k,n,v,ket:$('bket').value.trim()};const by=S.sheet.by||(S.me&&S.me.name);if(by)o.by=by;if($('bns').checked)o.ns=true;if(S.sheet.f.length)o.f=[...S.sheet.f];return o}
+function drawPh(){const e=$('phs');if(!e||!S.sheet)return;e.innerHTML=S.sheet.f.map(id=>'<div class="th"><img src="'+thumb(id,400)+'" alt="Foto struk" data-act="phview" data-id="'+esc(id)+'" loading="lazy">'+(S.sheet.ro?'':'<button type="button" data-act="phdel" data-id="'+esc(id)+'" aria-label="Hapus foto">×</button>')+'</div>').join('')+(S.sheet.busy?'<div class="th up">Mengunggah…</div>':'')}
 function shrink(file){return new Promise((ok)=>{const u=URL.createObjectURL(file);const im=new Image();im.onload=()=>{const m=1600,sc=Math.min(1,m/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>ok(b||file),'image/jpeg',.82)};im.onerror=()=>{URL.revokeObjectURL(u);ok(file)};im.src=u})}
 const thumb=(id,w)=>'https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=w'+w;
 const b64=blob=>new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]);fr.readAsDataURL(blob)});
@@ -377,17 +396,18 @@ function paperReport(p){const c=calc(p),C=S.cfg;let s=c.awal+c.debit;
   '<p style="margin:10px 0 2px">'+esc(C.kota)+', '+esc(fLong(p.cetak||today()))+'</p><div class="sig"><div><span>Mengajukan</span><span>('+esc(C.pemegang)+')</span></div><div><span>Memeriksa</span><span>('+esc(C.pemeriksa)+')</span></div></div></div></div>'}
 function renderPeriod(){const p=S.periods.find(x=>x.id===S.sheet.id);if(!p){closeSheet();return}const c=calc(p);const isLast=lastP()&&lastP().id===p.id;
   const sb=$('shB'),top=sb.scrollTop;$('shT').textContent='Periode '+fRange(p.start,p.end);
-  const PF=(k,l,type)=>'<div><label class="fl" for="pf_'+k+'">'+l+'</label><input class="f" id="pf_'+k+'" data-pf="'+k+'" '+(type==='date'?'type="date" value="'+esc(p[k]||'')+'"':'inputmode="numeric" value="'+rp(p[k])+'"')+'></div>';
+  const A=ADM(),dis=A?'':' disabled';
+  const PF=(k,l,type)=>'<div><label class="fl" for="pf_'+k+'">'+l+'</label><input class="f"'+dis+' id="pf_'+k+'" data-pf="'+k+'" '+(type==='date'?'type="date" value="'+esc(p[k]||'')+'"':'inputmode="numeric" value="'+rp(p[k])+'"')+'></div>';
   const rk=rekapRows(p);const tj=p.tujuan||{};
   let h='<div class="row wrap" style="margin:8px 0">'+(p.rows?'<span class="tag">Ditutup · rincian dikunci</span>':'<span class="tag ns">Berjalan · dihitung otomatis dari bon</span>')+'</div>'+
   '<div class="grid2">'+PF('start','Mulai','date')+PF('end','Sampai','date')+(!p.rows&&prevOf(p)?'<div><label class="fl" for="pf_awal">Saldo petty cash dipegang</label><input class="f" id="pf_awal" readonly value="'+rp(c.awal)+'" style="background:var(--soft)"><div class="sm mut" style="margin-top:4px">Otomatis = saldo akhir periode '+esc(fRange(prevOf(p).start,prevOf(p).end))+'</div></div>':PF('awal','Saldo petty cash dipegang'))+PF('debit','Reimburse (debit)')+PF('cetak','Tanggal tanda tangan','date')+'</div>'+
   paperReport(p)+
-  '<h3>Rincian uang petty cash dipegang</h3><div class="pec">'+DEN.map(d=>{const q=+(p.pecahan||{})[d]||0;return '<span class="num">'+rp(d)+'</span><span class="st"><button data-act="pec" data-den="'+d+'" data-dl="-1" aria-label="Kurangi '+d+'">−</button><span>'+q+'</span><button data-act="pec" data-den="'+d+'" data-dl="1" aria-label="Tambah '+d+'">+</button></span><span class="num r" style="min-width:80px">'+rp(d*q)+'</span>'}).join('')+'</div>'+
+  '<h3>Rincian uang petty cash dipegang</h3><div class="pec">'+DEN.map(d=>{const q=+(p.pecahan||{})[d]||0;return '<span class="num">'+rp(d)+'</span><span class="st">'+(A?'<button data-act="pec" data-den="'+d+'" data-dl="-1" aria-label="Kurangi '+d+'">−</button>':'')+'<span>'+q+'</span>'+(A?'<button data-act="pec" data-den="'+d+'" data-dl="1" aria-label="Tambah '+d+'">+</button>':'')+'</span><span class="num r" style="min-width:80px">'+rp(d*q)+'</span>'}).join('')+'</div>'+
   '<div class="sum"><span>Total uang dipegang</span><span class="num">'+rp(c.uang)+'</span><span>Bon akan di-reimburse</span><span class="num">'+rp(c.kredit)+'</span><span><b>Total uang &amp; bon</b></span><span class="num"><b>'+rp(c.uang+c.kredit)+'</b></span>'+
   '<span class="sm" style="grid-column:1/-1;color:'+(c.selisih===0?'var(--ok)':'var(--acc)')+'">'+(c.selisih===0?'✓ Uang fisik cocok dengan saldo '+rp(c.akhir):'Selisih '+(c.selisih>0?'+':'−')+rp(Math.abs(c.selisih))+' terhadap saldo '+rp(c.akhir))+'</span></div>'+
-  '<h3>Rekap biaya transport</h3>'+(rk.length?'<div class="scroll"><table class="rk"><tr><th>Tanggal</th><th>BBM</th><th>Tol</th><th>Parkir</th><th>Lain</th><th style="text-align:left">Tujuan</th></tr>'+rk.map(r=>'<tr><td>'+esc(fRek(r.d))+'</td><td>'+rp(r.BBM)+'</td><td>'+rp(r.Tol)+'</td><td>'+rp(r.Parkir)+'</td><td>'+rp(r['Lain-lain'])+'</td><td><input data-tj="'+r.d+'" value="'+esc(tj[r.d]||'')+'" placeholder="mis. BPN Bogor Timur" aria-label="Tujuan '+esc(fRek(r.d))+'"></td></tr>').join('')+'</table></div>':'<p class="mut sm">Tidak ada rincian bon di rentang tanggal ini.</p>')+
+  '<h3>Rekap biaya transport</h3>'+(rk.length?'<div class="scroll"><table class="rk"><tr><th>Tanggal</th><th>BBM</th><th>Tol</th><th>Parkir</th><th>Lain</th><th style="text-align:left">Tujuan</th></tr>'+rk.map(r=>'<tr><td>'+esc(fRek(r.d))+'</td><td>'+rp(r.BBM)+'</td><td>'+rp(r.Tol)+'</td><td>'+rp(r.Parkir)+'</td><td>'+rp(r['Lain-lain'])+'</td><td><input'+dis+' data-tj="'+r.d+'" value="'+esc(tj[r.d]||'')+'" placeholder="mis. BPN Bogor Timur" aria-label="Tujuan '+esc(fRek(r.d))+'"></td></tr>').join('')+'</table></div>':'<p class="mut sm">Tidak ada rincian bon di rentang tanggal ini.</p>')+
   '<div class="acts"><button class="btn ink" data-act="pdf-lap">Unduh PDF Laporan Petty Cash</button>'+(rk.length?'<button class="btn" data-act="pdf-rek">Unduh PDF Rekap Biaya Transport</button>':'')+(bonIn(p.start,p.end).some(b=>(b.f||[]).length)?'<button class="btn" data-act="pdf-ph">Unduh PDF Lampiran Foto Struk</button>':'')+(nsDays(p.start,p.end).length?'<button class="btn" data-act="pdf-kl">Unduh PDF Form Tanpa Struk ('+nsDays(p.start,p.end).length+')</button>':'')+
-  (isLast&&!p.rows?'<button class="btn pri" data-act="newp">Tutup periode &amp; mulai baru</button>':'')+(isLast&&p.rows?'<button class="btn" data-act="reopen">Buka kembali periode ini</button>':'')+(isLast?'<button class="btn dang ghost" data-act="delp">Hapus periode ini</button>':'')+'</div>';
+  (!A?'':isLast&&!p.rows?'<button class="btn pri" data-act="newp">Tutup periode &amp; mulai baru</button>':'')+(isLast&&p.rows?'<button class="btn" data-act="reopen">Buka kembali periode ini</button>':'')+(A&&isLast?'<button class="btn dang ghost" data-act="delp">Hapus periode ini</button>':'')+'</div>';
   sb.innerHTML=h;sb.scrollTop=top}
 function openPeriod(id){openSheet({type:'period',id},'','', '');renderPeriod()}
 function newPeriod(){const L=lastP();if(!L){const t=wkStart(today());S.periods.push({id:'p'+t+'-'+uid().slice(-4),start:t,end:addD(t,6),awal:+S.cfg.plafon||0,debit:0,cetak:addD(t,6),pecahan:{},rows:null,tujuan:{}});savePeriods(1);render();return}
@@ -400,6 +420,7 @@ const LIB={pdf:'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min
 const LP={};const load=src=>LP[src]||(LP[src]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{delete LP[src];no(new Error('Gagal memuat pustaka PDF/Excel. Periksa internet.'))};document.head.appendChild(s)}));
 async function PDF(o){if(!window.jspdf)await load(LIB.pdf);if(!window.jspdf.jsPDF.API.autoTable)await load(LIB.at);return new window.jspdf.jsPDF(Object.assign({unit:'mm',format:'a4'},o||{}))}
 async function save(name,data){const blob=data instanceof Blob?data:new Blob([data]);const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);toast('File diunduh: '+name)}
+async function saveUsers(us,msg){try{await call({action:'putUsers',users:us});S.users=us;lsSave();render();toast(msg)}catch(e){toast('Gagal menyimpan akun: '+e.message)}}
 async function run(label,fn){toast(label+'…');try{await fn()}catch(e){toast(e.message||'Gagal membuat file')}}
 function sig(doc,y,l1,n1,l2,n2,x1,x2){doc.setFont('helvetica','normal');doc.text(l1,x1,y,{align:'center'});doc.text(l2,x2,y,{align:'center'});doc.text(n1,x1,y+24,{align:'center'});doc.text(n2,x2,y+24,{align:'center'})}
 async function pdfLap(p){const doc=await PDF();const C=S.cfg,c=calc(p);let s=c.awal+c.debit;const L=10,W=190,Y=[255,255,0],RED=[230,0,0];
@@ -478,7 +499,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]
   if(a==='phclose'){const v=$('phv');if(v)v.remove();return}
   if(a==='delbon'){const f=findBon(S.sheet.id);if(!f)return;const b={...f.b};S.months[f.ym].splice(f.i,1);saveMonth(f.ym);S.sheet.fresh=[];closeSheet(1);render();let undone=false;toast('Bon dihapus','Urungkan',()=>{undone=true;upsertBon(b);render()});S.sheet=null;setTimeout(()=>{if(!undone&&b.f)dropAssets(b.f)},7000);return}
   if(a==='copyday'){const d=t.dataset.d;const it=allBon().filter(b=>b.d===d);openSheet({type:'copy'},'Salin '+it.length+' bon','<p class="mut">Salin semua bon tanggal '+esc(fDay(d))+' ke tanggal lain. Berguna untuk rute yang sama.</p><label class="fl" for="cpd">Ke tanggal</label><input class="f" type="date" id="cpd" value="'+today()+'">','<button class="btn pri g1" id="cpGo">Salin</button>');
-    $('cpGo').onclick=()=>{const to=$('cpd').value;if(!to)return;const ym=to.slice(0,7);S.months[ym]=S.months[ym]||[];it.slice().reverse().forEach(b=>S.months[ym].push({...b,id:uid(),d:to}));saveMonth(ym);closeSheet();render();toast(it.length+' bon disalin ke '+fShort(to))};return}
+    $('cpGo').onclick=()=>{const to=$('cpd').value;if(!to)return;if(!ADM()&&S.openFrom&&to<S.openFrom){toast('PIC hanya bisa input bon mulai '+fShort(S.openFrom));return}const ym=to.slice(0,7);S.months[ym]=S.months[ym]||[];it.slice().reverse().forEach(b=>{const c={...b,id:uid(),d:to};delete c.f;if(S.me)c.by=S.me.name;S.months[ym].push(c)});saveMonth(ym);closeSheet();render();toast(it.length+' bon disalin ke '+fShort(to))};return}
   if(a==='wk'){S.wk=addD(S.wk||wkStart(today()),+t.dataset.dl);S.dsel='';render();return}
   if(a==='dsel'){S.dsel=t.dataset.d;render();return}
   if(a==='more'){S.lim=(S.lim||20)+20;render();return}
@@ -487,6 +508,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]
   if(a==='kpdf'){const d=t.dataset.d;const it=allBon().filter(b=>b.d===d&&b.ns);run('Membuat PDF',()=>pdfKlaim([[d,it]],'Form Klaim Tanpa Struk '+fShort(d)+'.pdf'));return}
   if(a==='kpdf-all'){const p=S.periods.find(x=>x.id===S.nsP);const days=(p?nsDays(p.start,p.end):nsDays()).slice().reverse();run('Membuat PDF',()=>pdfKlaim(days,'Form Klaim Tanpa Struk '+(p?fShort(p.start)+' - '+fShort(p.end):'semua')+'.pdf'));return}
   if(a==='openp'){openPeriod(t.dataset.id);return}
+  if(!ADM()&&['newp','firstp','pec','reopen','delp','uAdd','uDel'].includes(a)){toast('Hanya admin');return}
   if(a==='newp'||a==='firstp'){if(S.sheet)closeSheet();newPeriod();return}
   const P=S.sheet&&S.sheet.type==='period'&&S.periods.find(x=>x.id===S.sheet.id);
   if(a==='pec'&&P){P.pecahan=P.pecahan||{};const d=t.dataset.den;P.pecahan[d]=Math.max(0,(+P.pecahan[d]||0)+(+t.dataset.dl));savePeriods();renderPeriod();return}
@@ -498,8 +520,18 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]
   if(a==='delp'&&P){const id=P.id;const ok=await ask('Hapus periode?','Periode '+fRange(P.start,P.end)+' akan dihapus. Bon tidak ikut terhapus.','Hapus');if(!ok){openPeriod(id);return}const bak=JSON.parse(JSON.stringify(P));S.periods=S.periods.filter(x=>x.id!==id);savePeriods(1);render();toast('Periode dihapus','Urungkan',()=>{S.periods.push(bak);savePeriods(1);render()});return}
   if(a==='xlsx'){run('Membuat Excel',xlsx);return}
   if(a==='install'&&window.__bip){window.__bip.prompt();window.__bip=null;return}
-  if(a==='apiSave'){const url=$('apiU').value.trim(),pin=$('apiP').value.trim();if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){toast('URL harus dari script.google.com');return}if(!pin){toast('Isi PIN');return}
-    toast('Menghubungkan…');try{const j=await call({action:'all'},{url,pin});localStorage.setItem(LSA,JSON.stringify({url,pin}));if(!outbox().length)applyAll(j.data);S.err='';setSync();render();toast('Tersambung. '+(j.data.bon||[]).length+' bon dimuat.')}catch(e){toast('Gagal tersambung: '+e.message)}return}
+  if(a==='showUrl'){$('urlBox').classList.remove('hide');$('apiU').focus();return}
+  if(a==='apiSave'){const url=($('apiU').value||apiUrl()).trim(),user=$('apiN').value.trim(),pin=$('apiP').value.trim();
+    if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){$('urlBox').classList.remove('hide');toast('URL Web App harus dari script.google.com');return}
+    if(!user||!pin){toast('Isi nama dan PIN');return}
+    toast('Masuk…');try{const j=await call({action:'all'},{url,user,pin});localStorage.setItem(LSA,JSON.stringify({url,user:j.data.me.name,pin}));setOut([]);applyAll(j.data);S.err='';setSync();location.hash='#beranda';render();toast('Halo, '+j.data.me.name+'! '+(j.data.bon||[]).length+' bon dimuat.')}catch(e){toast('Gagal masuk: '+e.message)}return}
+  if(a==='logout'){if(outbox().length&&!await ask('Keluar?',outbox().length+' perubahan belum terkirim dan akan hilang.','Keluar'))return;
+    const u=apiUrl();localStorage.setItem(LSA,JSON.stringify({url:u}));setOut([]);try{localStorage.removeItem(LS)}catch(e){}S.months={};S.periods=[];S.me=null;S.users=null;base={};setSync();render();toast('Sudah keluar');return}
+  if(a==='copyInv'){const v=$('invL').value;try{await navigator.clipboard.writeText(v);toast('Link disalin')}catch(e){$('invL').select();toast('Tekan lama pada link untuk menyalin')}return}
+  if(a==='uAdd'){const n=$('nuN').value.trim(),pn=$('nuP').value.trim();if(!n||!pn){toast('Isi nama dan PIN PIC');return}if(pn.length<4){toast('PIN minimal 4 karakter');return}
+    const us=(S.users||[]).slice();if(us.some(u=>u.name.toLowerCase()===n.toLowerCase())||(S.me&&S.me.name.toLowerCase()===n.toLowerCase())){toast('Nama sudah dipakai');return}
+    us.push({name:n,pin:pn,role:'pic',active:true});await saveUsers(us,'Akun '+n+' dibuat');return}
+  if(a==='uDel'){const us=(S.users||[]).slice();const u=us[+t.dataset.i];if(!u||!await ask('Hapus akun?','Akun '+u.name+' tidak bisa masuk lagi. Bon yang sudah diinput tetap ada.','Hapus'))return;us.splice(+t.dataset.i,1);await saveUsers(us,'Akun dihapus');return}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.sheet)$('sheet').querySelector('[data-act=close]').click();if((e.key==='Enter'||e.key===' ')&&e.target.matches('.plist a')){e.preventDefault();e.target.click()}});
 document.addEventListener('change',async e=>{const t=e.target;
@@ -507,6 +539,8 @@ document.addEventListener('change',async e=>{const t=e.target;
     if(!Array.isArray(d.bon)||!Array.isArray(d.periode)){toast('Isi file tidak sesuai format arsip');return}
     if(!await ask('Impor arsip?',d.bon.length+' bon dan '+d.periode.length+' periode akan digabung dengan FORM UTAMA. Laporan periode diganti isi file.','Impor'))return;
     toast('Mengimpor…');try{await call({action:'import',bon:d.bon,periode:d.periode,config:d.config||null});setOut([]);await pull();toast('Arsip diimpor: '+d.bon.length+' bon')}catch(e){toast('Gagal impor: '+e.message)}return}
+  if(t.dataset.upin!=null||t.dataset.uact!=null){const us=(S.users||[]).map(u=>({...u}));const i=+(t.dataset.upin??t.dataset.uact);
+    if(t.dataset.upin!=null){const v=t.value.trim();if(v.length<4){toast('PIN minimal 4 karakter');t.value=us[i].pin;return}us[i].pin=v}else us[i].active=t.checked;await saveUsers(us,'Akun '+us[i].name+' diperbarui');return}
   if(t.id==='nsP'){S.nsP=t.value;S.nsLim=30;render();return}
   if(t.dataset.cf){const k=t.dataset.cf;S.cfg[k]=k==='plafon'?+t.value.replace(/\D/g,''):t.value.trim();saveCfg();setSync();toast('Pengaturan tersimpan');return}
   const P=S.sheet&&S.sheet.type==='period'&&S.periods.find(x=>x.id===S.sheet.id);if(!P)return;

@@ -12,6 +12,7 @@ Dirancang oleh **Sovie Y A** · 2026
 - Form Klaim Tanpa Bon/Struk otomatis untuk bon bertanda "Tanpa struk"
 - Laporan Petty Cash mingguan: saldo dipegang otomatis dari saldo akhir periode sebelumnya, rincian pecahan uang, PDF sesuai format kantor
 - Rekap Biaya Transport (PDF), lampiran foto struk (PDF), ekspor Excel
+- Akun admin dan PIC (nama + PIN); PIC hanya input bon & melihat arsip
 - Bisa dipakai saat offline; data terkirim otomatis ke Google Sheet saat online
 
 ## Cara pasang (sekali saja)
@@ -21,7 +22,11 @@ Dirancang oleh **Sovie Y A** · 2026
 1. Buka spreadsheet petty cash Anda di Google Sheets.
 2. Menu **Extensions → Apps Script**.
 3. Hapus isi `Code.gs`, lalu tempel seluruh isi file [`apps-script/Code.gs`](apps-script/Code.gs) dari repo ini.
-4. Di baris `const PIN = 'GANTI-PIN-INI';` ganti dengan PIN rahasia Anda (minimal 6 karakter).
+4. Di baris atas, isi nama login admin dan PIN admin (minimal 6 karakter, jangan dibagikan):
+   ```
+   const ADMIN_NAME = 'Sovie';
+   const ADMIN_PIN = 'GANTI-PIN-INI';
+   ```
 5. Klik **Deploy → New deployment**, pilih jenis **Web app**:
    - *Execute as*: **Me**
    - *Who has access*: **Anyone**
@@ -41,13 +46,31 @@ Aplikasi akan membuat sheet `APP_PERIODE`, `APP_CONFIG` dan folder Drive `Petty 
 ### 2. Buka aplikasi dan sambungkan
 
 1. Buka alamat GitHub Pages aplikasi ini di HP.
-2. Di menu **Lainnya**, tempel URL Web App dan PIN, lalu tekan **Hubungkan**.
+2. Di menu **Lainnya**, tempel URL Web App, isi **Nama** (`Sovie`) dan **PIN admin**, lalu tekan **Masuk**.
 3. (Pertama kali) Di **Impor arsip**, pilih file `arsip-petty-cash.json`. Ini memasukkan 35 laporan mingguan lama dan pengaturan nama. Bon yang sudah ada di FORM UTAMA tetap dipakai (tidak dobel). File ini **tidak** ada di repo karena repo bersifat publik.
 
 ### 3. Install di HP
 
 - **Android (Chrome):** tekan **Install aplikasi** di menu Lainnya, atau menu ⋮ → *Install aplikasi*.
 - **iPhone (Safari):** tombol Bagikan → *Tambah ke Layar Utama*.
+
+## Akun PIC
+
+Admin membuat akun PIC di menu **Lainnya → Akun PIC** (nama + PIN). PIC tidak perlu mendaftar.
+
+1. Isi nama (mis. `Alfian`) dan PIN, tekan **Tambah akun PIC**.
+2. Tekan **Salin link**, kirim link itu ke PIC lewat WhatsApp beserta nama dan PIN-nya.
+3. PIC membuka link, mengisi nama dan PIN, lalu memasang aplikasi di HP-nya.
+
+| | Admin | PIC |
+|---|---|---|
+| Input bon & foto | ✓ | ✓ (mulai tanggal periode berjalan) |
+| Ubah / hapus bon | semua | hanya miliknya, di periode berjalan |
+| Lihat arsip periode, form tanpa struk, unduh PDF | ✓ | ✓ |
+| Tutup periode, pecahan uang, tujuan rekap | ✓ | — |
+| Pengaturan, impor arsip, kelola akun | ✓ | — |
+
+Batasan ini juga diperiksa di Apps Script. Setiap bon mencatat **Diinput Oleh** (kolom baru di FORM UTAMA). Daftar akun tersimpan di sheet `APP_AKUN`; untuk menonaktifkan PIC, hilangkan centang *Aktif* atau hapus akunnya.
 
 ## Catatan
 
