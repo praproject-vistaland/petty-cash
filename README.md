@@ -38,7 +38,7 @@ Aplikasi akan membuat sheet `APP_PERIODE`, `APP_CONFIG` dan folder Drive `Petty 
 - Bon yang diinput di aplikasi langsung masuk ke FORM UTAMA (kolom No., Tanggal, Kategori, Keperluan, Nilai, Keterangan, Reimburse), urut tanggal.
 - Bon yang diketik langsung di FORM UTAMA muncul di aplikasi saat aplikasi dibuka, setiap 1 menit, atau saat chip status di kanan atas diketuk.
 - Di kanan tabel ditambahkan tiga kolom bantu: *ID Aplikasi* (disembunyikan, jangan dihapus), *Tanpa Struk* (isi `Ya` untuk bon tanpa struk; bon berisi kata "liar" otomatis dianggap tanpa struk), dan *Foto Struk*.
-- Centang *Reimburse* diatur otomatis: dicentang untuk bon di periode sebelum periode terakhir.
+- Centang *Reimburse* mengikuti centang **Sudah direimburse** di tiap periode (menu Laporan → buka periode, khusus admin). Semua bon di periode yang dicentang ikut tercentang di FORM UTAMA.
 - Kolom lain (misalnya *Periode*) dan sheet laporan lain tidak diubah.
 
 **Foto struk diberi nama otomatis** dan disimpan per bulan, misalnya `Petty Cash - Foto Struk/2026-12/2026-12-03 Tol Limo Utama 1 - Rp 42.000.jpg`. Jika satu bon punya beberapa foto, namanya diberi (1), (2), dst. Nama ikut berubah bila bonnya diedit.

@@ -196,7 +196,9 @@ function readBons_() {
 function writeBons_(bons) {
   const F = form_(), sh = F.sh, col = F.col;
   const per = (getJson_('APP_PERIODE', []) || []).slice().sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
-  const cutoff = per.length >= 2 ? per[per.length - 2].end : '';
+  // Reimburse tick: a period ticked "sudah direimburse" by admin; older periods without a tick count as reimbursed unless latest
+  const reimb = per.map((p, i) => ({ s: p.start, e: p.end, r: p.reimbursed != null ? !!p.reimbursed : i < per.length - 1 }));
+  const isR = d => { for (let i = reimb.length - 1; i >= 0; i--) if (d >= reimb[i].s && d <= reimb[i].e) return reimb[i].r; return false; };
   bons = bons.slice().sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.id < b.id ? -1 : 1));
   const needed = bons.length, have = Math.max(0, sh.getMaxRows() - F.start + 1);
   if (needed > have) sh.insertRowsAfter(sh.getMaxRows(), needed - have + 20);
@@ -208,7 +210,7 @@ function writeBons_(bons) {
     if (b) {
       const p = b.d.split('-');
       set('no', i + 1); set('tgl', new Date(+p[0], +p[1] - 1, +p[2])); set('kat', b.k); set('kep', b.n);
-      set('nil', Number(b.v) || 0); set('ket', b.ket || ''); set('rei', !!(cutoff && b.d <= cutoff));
+      set('nil', Number(b.v) || 0); set('ket', b.ket || ''); set('rei', isR(b.d));
       set('id', b.id); set('ns', b.ns ? 'Ya' : ''); set('foto', (b.f || []).join(',')); set('by', b.by || '');
     } else {
       ['no', 'tgl', 'kat', 'kep', 'nil', 'ket', 'id', 'ns', 'foto', 'by'].forEach(k => set(k, '')); set('rei', false);
