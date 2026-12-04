@@ -14,6 +14,17 @@ const ADMIN_PIN = 'GANTI-PIN-INI';      // PIN admin, jangan dibagikan
 const FOLDER_NAME = 'Petty Cash - Foto Struk';
 const FORM_SHEET = 'FORM UTAMA';     // sheet bon (dibaca & ditulis aplikasi)
 
+/**
+ * Jalankan SEKALI dari editor (pilih "izinkanAkses" lalu klik Run) untuk memberi izin
+ * Spreadsheet, Drive, dan koneksi ke Telegram. Setelah itu buat New version di Manage deployments.
+ */
+function izinkanAkses() {
+  SpreadsheetApp.getActiveSpreadsheet().getName();
+  DriveApp.getRootFolder().getName();
+  UrlFetchApp.fetch('https://api.telegram.org', { muteHttpExceptions: true });
+  Logger.log('Izin lengkap. Lanjutkan: Deploy > Manage deployments > Edit > New version > Deploy.');
+}
+
 function doGet(e) {
   return handle_(e.parameter || {});
 }

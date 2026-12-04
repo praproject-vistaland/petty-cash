@@ -446,10 +446,9 @@ function reimbHtml(p,c,A){const pp=p.picPaid||{},fp=p.finPaid||{};const pics=(S.
   const n2=A?'② ':'';
   if(isReimb(p)){h+='<div class="rb done"><h4>'+n2+'✓ Sudah direimburse ke '+esc(pp.to||'PIC')+'</h4><div class="sm">'+(pp.done?'<b>Rp '+rp(pp.amount)+'</b> · ditransfer '+esc(fShort(pp.at||today())):'Arsip (sebelum aplikasi)')+(pp.note?'<br>'+esc(pp.note):'')+'</div>'+bkThumb(pp)+
     (pp.done?'<div class="sm" style="margin-top:6px">Telegram: '+(pp.notifiedAt?'terkirim '+esc(fShort(pp.notifiedAt.slice(0,10))):'<b style="color:var(--acc)">belum terkirim</b>')+'</div>':'')+
-    (A&&pp.done?'<div class="row wrap" style="margin-top:8px"><button class="btn" data-act="tgResend">'+(pp.notifiedAt?'Kirim ulang ke Telegram':'Kirim ke Telegram')+'</button><button class="btn ghost dang" data-act="unpayPic">Batalkan</button></div>':'')+'</div>'}
-  else if(A&&!fin){h+='<div class="rb"><h4>② Reimburse ke PIC</h4><span class="sm mut">Bisa diisi setelah bukti reimburse dari finance (langkah ①) disimpan.</span></div>'}
+    (A?'<div class="row wrap" style="margin-top:8px">'+(pp.done?'<button class="btn" data-act="tgResend">'+(pp.notifiedAt?'Kirim ulang ke Telegram':'Kirim ke Telegram')+'</button>':'')+'<button class="btn ghost dang" data-act="unpayPic">'+(pp.done?'Batalkan':'Hapus centang')+'</button></div>':'')+'</div>'}
   else if(A){const def=fp.done?fp.amount:c.kredit;
-    h+='<div class="rb"><h4>② Reimburse ke PIC</h4><p class="sm mut" style="margin:0">Teruskan uang dari finance ke PIC. Setelah disimpan, notifikasi dan bukti transfer dikirim ke Telegram PIC.</p>'+
+    h+='<div class="rb"><h4>② Reimburse ke PIC</h4><p class="sm mut" style="margin:0">'+(fin?'Teruskan uang dari finance ke PIC.':'<b>Catatan:</b> bukti dari finance (langkah ①) belum diunggah.')+' Setelah disimpan, notifikasi dan bukti transfer dikirim ke Telegram PIC.</p>'+
     '<div class="grid2"><div><label class="fl" for="rpTo">Dikirim ke</label><select class="f" id="rpTo">'+(pics.length?pics.map(u=>'<option'+(u.name===(pp.to||S.cfg.pic)?' selected':'')+'>'+esc(u.name)+'</option>').join(''):'<option value="">(belum ada akun PIC)</option>')+'</select></div>'+
     '<div><label class="fl" for="rpAmt">Nominal (Rp)</label><input class="f" id="rpAmt" inputmode="numeric" value="'+rp(def)+'"></div>'+
     '<div><label class="fl" for="rpAt">Tanggal transfer</label><input class="f" type="date" id="rpAt" value="'+today()+'"></div>'+
@@ -569,13 +568,13 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]
   const P=S.sheet&&S.sheet.type==='period'&&S.periods.find(x=>x.id===S.sheet.id);
   if(a==='pec'&&P){P.pecahan=P.pecahan||{};const d=t.dataset.den;P.pecahan[d]=Math.max(0,(+P.pecahan[d]||0)+(+t.dataset.dl));savePeriods();renderPeriod();return}
   if(a==='bkClear'&&P){delete S.sheet.bk[t.dataset.k];renderPeriod();return}
-  if(a==='payPic'&&P){if(!ADM())return;if(!isFin(P)){toast('Simpan bukti dari finance dulu (langkah ①)');return}const bk=S.sheet.bk&&S.sheet.bk.pic;const to=$('rpTo').value,amt=+$('rpAmt').value.replace(/\D/g,''),at=$('rpAt').value;
+  if(a==='payPic'&&P){if(!ADM())return;const bk=S.sheet.bk&&S.sheet.bk.pic;const to=$('rpTo').value,amt=+$('rpAmt').value.replace(/\D/g,''),at=$('rpAt').value;
     if(!to){toast('Buat akun PIC dulu di menu Lainnya');return}if(!amt){toast('Isi nominal');return}if(!bk||!bk.file){toast('Lampirkan bukti transfer dulu');return}
     P.picPaid={done:true,to,amount:amt,at,file:bk.file,type:bk.type,note:$('rpNote').value.trim()};delete S.sheet.bk.pic;
     try{toast('Menyimpan…');await saveNow();renderPeriod();render();toast('Mengirim ke Telegram '+to+'…');const r=await call({action:'notifyReimb',id:P.id});P.picPaid.notifiedAt=r.at;lsSave();renderPeriod();render();toast('Tersimpan & terkirim ke Telegram '+to)}
     catch(e){renderPeriod();render();toast('Tersimpan, tapi notifikasi gagal: '+e.message)}return}
   if(a==='tgResend'&&P){try{toast('Mengirim…');const r=await call({action:'notifyReimb',id:P.id});P.picPaid.notifiedAt=r.at;lsSave();renderPeriod();toast('Terkirim ke Telegram')}catch(e){toast('Gagal: '+e.message)}return}
-  if(a==='unpayPic'&&P){if(!await ask('Batalkan reimburse PIC?','Status periode ini kembali "belum direimburse". File bukti tetap tersimpan di Drive.','Batalkan')){openPeriod(P.id);return}P.picPaid={done:false};savePeriods(1);openPeriod(P.id);render();return}
+  if(a==='unpayPic'&&P){if(!await ask('Batalkan reimburse PIC?','Status periode ini kembali "belum direimburse". File bukti tetap tersimpan di Drive.','Batalkan')){openPeriod(P.id);return}P.picPaid={done:false};delete P.reimbursed;savePeriods(1);openPeriod(P.id);render();toast('Centang reimburse PIC dihapus');return}
   if(a==='payFin'&&P){if(!ADM())return;const bk=S.sheet.bk&&S.sheet.bk.fin;const amt=+$('rfAmt').value.replace(/\D/g,''),at=$('rfAt').value;
     if(!amt){toast('Isi nominal');return}if(!bk||!bk.file){toast('Lampirkan bukti dari finance dulu');return}
     P.finPaid={done:true,amount:amt,at,file:bk.file,type:bk.type,note:$('rfNote').value.trim()};delete S.sheet.bk.fin;
