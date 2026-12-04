@@ -2,6 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="only light">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#06222e">
 <link rel="manifest" href="manifest.webmanifest">
@@ -18,11 +19,11 @@
    PICTURE: the cash card — money in hand vs bon waiting, on one 1.000.000 bar; paper previews of the forms.
    COLOUR and TYPE: ice ground, ink text, one hot pink for bon/action; Space Grotesk numbers, Inter text.
    LAYOUT: one phone column, bottom tabs, sheets slide up for input and for each period. */
-:root{color-scheme:light dark;
+:root{color-scheme:light;
 --bg:light-dark(#dff1f7,#06222e);--card:light-dark(#ffffff,#0c3141);--ink:light-dark(#06222e,#e4f3f8);
 --mut:light-dark(#4b6772,#93b4c0);--line:light-dark(rgba(6,34,46,.12),rgba(228,243,248,.14));
 --acc:light-dark(#e8186a,#ff5b9c);--accs:light-dark(#ffe0ec,#4a1a31);--ok:light-dark(#0b7a55,#5fd3a6);--soft:light-dark(#eef8fb,#0a2a38)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root,:root[data-theme]{color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
