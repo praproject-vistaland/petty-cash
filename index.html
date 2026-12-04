@@ -214,9 +214,11 @@ function statusOf(d){const ps=periods();const L=ps[ps.length-1];if(!L||d>L.end)r
 function kasNow(){const L=lastP();if(!L)return{kas:+S.cfg.plafon||0,after:[]};const after=allBon().filter(b=>b.d>L.end);return{kas:calc(L).akhir-after.reduce((s,b)=>s+(+b.v||0),0),after,L}}
 
 /* ---------- storage: Google Sheet via Apps Script, cached offline ---------- */
+// URL Web App Apps Script (berakhiran /exec). Jika diisi, pengguna cukup login dengan Nama + PIN.
+const DEFAULT_API='https://script.google.com/macros/s/AKfycbzBT3zXrBigg5qtfpVmGS6Y75t82PFj4ALEVLV5CMs9tE8Ms6vKxFVgZHJF3FCSuASv2g/exec';
 const LS='pettycash-cache-v1',LSO='pettycash-outbox-v1',LSA='pettycash-api-v1';let perT=null,cfgT=null,flushing=false,base={};
-const api=()=>{try{const a=JSON.parse(localStorage.getItem(LSA)||'null');return a&&a.url&&a.user&&a.pin?a:null}catch(e){return null}};
-const apiUrl=()=>{try{return (JSON.parse(localStorage.getItem(LSA)||'null')||{}).url||''}catch(e){return ''}};
+const api=()=>{try{const a=JSON.parse(localStorage.getItem(LSA)||'null');if(a&&!a.url&&DEFAULT_API)a.url=DEFAULT_API;return a&&a.url&&a.user&&a.pin?a:null}catch(e){return null}};
+const apiUrl=()=>{try{return (JSON.parse(localStorage.getItem(LSA)||'null')||{}).url||DEFAULT_API}catch(e){return DEFAULT_API}};
 const ADM=()=>!S.me||S.me.role==='admin';
 const canEdit=b=>ADM()||(!!S.me&&b.by===S.me.name&&b.d>=(S.openFrom||''));
 function lsSave(){try{localStorage.setItem(LS,JSON.stringify({months:S.months,periods:S.periods,cfg:S.cfg,base,me:S.me,openFrom:S.openFrom,users:S.users}))}catch(e){}}
@@ -325,13 +327,13 @@ function vAtur(){const c=S.cfg;const F=(k,l,t)=>'<label class="fl" for="cf_'+k+'
   const all=allBon();const tot=all.reduce((s,b)=>s+(+b.v||0),0);
   const A=api(),U=apiUrl();const adm=ADM();
   let h='';
-  if(!A){h+='<section class="card"><h2>Masuk</h2><p class="mut sm" style="margin:6px 0 4px">'+(U?'Isi nama dan PIN yang diberikan admin.':'Admin: tempel URL Web App dari Apps Script (lihat README). PIC: buka link yang dikirim admin.')+'</p>'+
+  if(!A){h+='<section class="card"><h2>Masuk</h2><p class="mut sm" style="margin:6px 0 4px">'+(U?'Isi nama dan PIN Anda.':'Admin: tempel URL Web App dari Apps Script (lihat README). PIC: buka link yang dikirim admin.')+'</p>'+
     '<div class="'+(U?'hide':'')+'" id="urlBox"><label class="fl" for="apiU">URL Web App</label><input class="f" id="apiU" placeholder="https://script.google.com/macros/s/…/exec" value="'+esc(U)+'"></div>'+
     '<label class="fl" for="apiN">Nama</label><input class="f" id="apiN" autocomplete="username" value="'+esc((S.me&&S.me.name)||'')+'">'+
     '<label class="fl" for="apiP">PIN</label><input class="f" id="apiP" type="password" inputmode="numeric" autocomplete="current-password">'+
     '<div class="acts"><button class="btn ink" data-act="apiSave">Masuk</button>'+(U?'<button class="btn ghost sm" data-act="showUrl">Ganti URL Web App</button>':'')+'</div></section>'}
   else{h+='<section class="card"><div class="row sp"><div><h2>'+esc(A.user)+'</h2><span class="mut sm">'+(adm?'Admin':'PIC')+' · tersambung ke Google Sheet</span></div><button class="btn" data-act="logout">Keluar</button></div></section>';
-    if(adm){const us=S.users||[];const link=location.origin+location.pathname+'?api='+encodeURIComponent(A.url);
+    if(adm){const us=S.users||[];const link=location.origin+location.pathname+(DEFAULT_API&&A.url===DEFAULT_API?'':'?api='+encodeURIComponent(A.url));
       h+='<section class="card"><h2>Akun PIC</h2><p class="mut sm" style="margin:6px 0 10px">PIC bisa input bon &amp; foto, mengubah bon miliknya di periode berjalan, dan melihat arsip. Tidak bisa mengubah periode atau pengaturan.</p>'+
       (us.length?us.map((u,i)=>'<div class="row wrap" style="padding:8px 0;border-top:1px solid var(--line)"><b class="g1">'+esc(u.name)+'</b><input class="f" style="width:110px;min-height:40px" data-upin="'+i+'" value="'+esc(u.pin)+'" aria-label="PIN '+esc(u.name)+'"><label class="row sm" style="gap:6px"><input type="checkbox" data-uact="'+i+'" '+(u.active!==false?'checked':'')+'>Aktif</label><button class="btn dang ghost" style="min-height:40px" data-act="uDel" data-i="'+i+'">Hapus</button></div>').join(''):'<p class="sm mut">Belum ada akun PIC.</p>')+
       '<div class="grid2" style="margin-top:8px"><div><label class="fl" for="nuN">Nama PIC</label><input class="f" id="nuN" placeholder="mis. Alfian"></div><div><label class="fl" for="nuP">PIN</label><input class="f" id="nuP" inputmode="numeric" placeholder="mis. 4821"></div></div>'+

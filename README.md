@@ -43,10 +43,12 @@ Aplikasi akan membuat sheet `APP_PERIODE`, `APP_CONFIG` dan folder Drive `Petty 
 
 **Foto struk diberi nama otomatis** dan disimpan per bulan, misalnya `Petty Cash - Foto Struk/2026-12/2026-12-03 Tol Limo Utama 1 - Rp 42.000.jpg`. Jika satu bon punya beberapa foto, namanya diberi (1), (2), dst. Nama ikut berubah bila bonnya diedit.
 
+> URL Web App sudah ditanam di `index.html` (konstanta `DEFAULT_API`). Jika Apps Script di-deploy ulang sebagai *New deployment* (URL baru), ganti nilai itu. Memakai *Manage deployments → New version* tidak mengubah URL.
+
 ### 2. Buka aplikasi dan sambungkan
 
 1. Buka alamat GitHub Pages aplikasi ini di HP.
-2. Di menu **Lainnya**, tempel URL Web App, isi **Nama** (`Sovie`) dan **PIN admin**, lalu tekan **Masuk**.
+2. Di menu **Lainnya**, isi **Nama** (`Sovie`) dan **PIN admin**, lalu tekan **Masuk**.
 3. (Pertama kali) Di **Impor arsip**, pilih file `arsip-petty-cash.json`. Ini memasukkan 35 laporan mingguan lama dan pengaturan nama. Bon yang sudah ada di FORM UTAMA tetap dipakai (tidak dobel). File ini **tidak** ada di repo karena repo bersifat publik.
 
 ### 3. Install di HP
