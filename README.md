@@ -74,6 +74,24 @@ Admin membuat akun PIC di menu **Lainnya → Akun PIC** (nama + PIN). PIC tidak 
 
 Batasan ini juga diperiksa di Apps Script. Setiap bon mencatat **Diinput Oleh** (kolom baru di FORM UTAMA). Daftar akun tersimpan di sheet `APP_AKUN`; untuk menonaktifkan PIC, hilangkan centang *Aktif* atau hapus akunnya.
 
+## Reimburse per periode
+
+Alur uang: **Finance → Admin (Sovie) → PIC (Alfian)**. Buka **Laporan → periode**:
+
+1. **① Reimburse dari Finance (debit):** isi nominal dan tanggal, lampirkan bukti dari finance, tekan *Simpan bukti & tutup periode*. Rincian periode dikunci dan debit periode berikutnya mengikuti nominal ini.
+2. **② Reimburse ke PIC:** tersedia setelah langkah ①. Nominal otomatis sama dengan uang dari finance (bisa diubah). Lampirkan bukti transfer ke PIC, tekan *Tandai sudah direimburse & kirim ke Telegram*. Kolom *Reimburse* di FORM UTAMA tercentang dan PIC menerima pesan Telegram beserta bukti transfernya.
+
+Status periode: **Menunggu finance** → **Menunggu reimburse ke PIC** → **Selesai**. PIC hanya melihat status reimburse untuknya dan bukti transfernya, tidak melihat bukti dari finance.
+
+Semua bukti tersimpan di Google Drive, folder `Petty Cash - Foto Struk/Bukti Reimburse`, dengan nama otomatis.
+
+## Notifikasi Telegram (sekali pasang)
+
+1. Di Telegram, buka **@BotFather**, kirim `/newbot`, beri nama (mis. *Petty Cash Pra Project*) dan username yang berakhiran `bot`. Salin **token** yang diberikan.
+2. Di aplikasi, **Lainnya → Notifikasi Telegram**, tempel token, tekan **Simpan token**. Token disimpan di Script Properties Apps Script, tidak di sheet atau di repo.
+3. Minta PIC membuka `t.me/<username bot>` dan menekan **Start**.
+4. Di **Lainnya → Akun PIC**, tekan **Hubungkan Telegram** pada akun PIC, pilih akun Telegram-nya. Pesan tes langsung dikirim.
+
 ## Catatan
 
 - Jika `Code.gs` diubah, buat versi baru: **Deploy → Manage deployments → Edit → Version: New version**. URL tetap sama.

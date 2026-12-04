@@ -24,20 +24,21 @@ function doPost(e) {
 }
 
 /* ---------- accounts ---------- */
-const AKUN_COLS = ['Nama', 'PIN', 'Peran', 'Aktif'];
+const AKUN_COLS = ['Nama', 'PIN', 'Peran', 'Aktif', 'Telegram Chat ID'];
 function readUsers_() {
   const sh = sheet_('APP_AKUN', AKUN_COLS), n = sh.getLastRow() - 1;
   if (n < 1) return [];
-  return sh.getRange(2, 1, n, 4).getDisplayValues().filter(r => r[0]).map(r => ({
+  return sh.getRange(2, 1, n, 5).getDisplayValues().filter(r => r[0]).map(r => ({
     name: String(r[0]).trim(), pin: String(r[1]).trim(), role: String(r[2]).trim().toLowerCase() === 'admin' ? 'admin' : 'pic',
-    active: String(r[3]).trim().toLowerCase() !== 'tidak' && String(r[3]).toUpperCase() !== 'FALSE' }));
+    active: String(r[3]).trim().toLowerCase() !== 'tidak' && String(r[3]).toUpperCase() !== 'FALSE', tg: String(r[4] || '').trim() }));
 }
 function writeUsers_(list) {
   const sh = sheet_('APP_AKUN', AKUN_COLS);
-  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 4).clearContent();
-  sh.getRange('B:B').setNumberFormat('@');
-  const rows = list.filter(u => u.name && u.pin).map(u => [u.name.trim(), String(u.pin).trim(), u.role === 'admin' ? 'admin' : 'pic', u.active === false ? 'Tidak' : 'Ya']);
-  if (rows.length) sh.getRange(2, 1, rows.length, 4).setValues(rows);
+  sh.getRange(1, 1, 1, 5).setValues([AKUN_COLS]).setFontWeight('bold');
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 5).clearContent();
+  sh.getRange('B:B').setNumberFormat('@'); sh.getRange('E:E').setNumberFormat('@');
+  const rows = list.filter(u => u.name && u.pin).map(u => [u.name.trim(), String(u.pin).trim(), u.role === 'admin' ? 'admin' : 'pic', u.active === false ? 'Tidak' : 'Ya', String(u.tg || '').trim()]);
+  if (rows.length) sh.getRange(2, 1, rows.length, 5).setValues(rows);
 }
 /** Who is calling: {name, role} or null. */
 function auth_(req) {
@@ -77,7 +78,7 @@ function handle_(req) {
     const me = auth_(req);
     if (!me) return out_({ ok: false, error: 'pin' });
     const admin = me.role === 'admin';
-    const adminOnly = ['putPeriodes', 'syncForm', 'putConfig', 'import', 'getUsers', 'putUsers'];
+    const adminOnly = ['putPeriodes', 'syncForm', 'putConfig', 'import', 'getUsers', 'putUsers', 'tgSetToken', 'tgInfo', 'tgChats', 'tgTest', 'notifyReimb'];
     if (!admin && adminOnly.indexOf(req.action) >= 0) deny_();
     switch (req.action) {
       case 'all': { const d = readAll_(); d.me = me; d.openFrom = openFrom_(); if (admin) d.users = readUsers_(); return out_({ ok: true, data: d }); }
@@ -92,6 +93,11 @@ function handle_(req) {
       case 'getUsers': return out_({ ok: true, users: readUsers_() });
       case 'putUsers': writeUsers_((req.users || []).filter(u => String(u.name).toLowerCase() !== ADMIN_NAME.toLowerCase())); return out_({ ok: true });
       case 'uploadFoto': return out_({ ok: true, id: uploadFoto_(req) });
+      case 'tgSetToken': return out_({ ok: true, bot: tgSetToken_(req.token) });
+      case 'tgInfo': return out_({ ok: true, bot: tgBot_() });
+      case 'tgChats': return out_({ ok: true, chats: tgChats_() });
+      case 'tgTest': tgSend_(req.chat, 'Tes notifikasi Petty Cash berhasil. Anda akan menerima kabar di sini saat reimburse ditransfer.'); return out_({ ok: true });
+      case 'notifyReimb': return out_({ ok: true, at: notifyReimb_(req.id, me) });
       case 'getFoto': return out_({ ok: true, data: getFoto_(req.id) });
       case 'delFoto': delFoto_(req.id); return out_({ ok: true });
       case 'import': importAll_(req); return out_({ ok: true });
@@ -197,7 +203,7 @@ function writeBons_(bons) {
   const F = form_(), sh = F.sh, col = F.col;
   const per = (getJson_('APP_PERIODE', []) || []).slice().sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
   // Reimburse tick: a period ticked "sudah direimburse" by admin; older periods without a tick count as reimbursed unless latest
-  const reimb = per.map((p, i) => ({ s: p.start, e: p.end, r: p.reimbursed != null ? !!p.reimbursed : i < per.length - 1 }));
+  const reimb = per.map((p, i) => ({ s: p.start, e: p.end, r: p.picPaid ? !!p.picPaid.done : p.reimbursed != null ? !!p.reimbursed : i < per.length - 1 }));
   const isR = d => { for (let i = reimb.length - 1; i >= 0; i--) if (d >= reimb[i].s && d <= reimb[i].e) return reimb[i].r; return false; };
   bons = bons.slice().sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.id < b.id ? -1 : 1));
   const needed = bons.length, have = Math.max(0, sh.getMaxRows() - F.start + 1);
@@ -297,7 +303,10 @@ function nameFotos_(b) {
 function uploadFoto_(req) {
   const bytes = Utilities.base64Decode(req.data);
   const blob = Utilities.newBlob(bytes, req.type || 'image/jpeg', req.name || ('struk-' + Date.now() + '.jpg'));
-  const file = monthFolder_(req.d).createFile(blob);
+  let target;
+  if (req.kind === 'bukti') { const root = folder_(), it = root.getFoldersByName('Bukti Reimburse'); target = it.hasNext() ? it.next() : root.createFolder('Bukti Reimburse'); }
+  else target = monthFolder_(req.d);
+  const file = target.createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); // so the app can show the thumbnail
   return file.getId();
 }
@@ -307,4 +316,63 @@ function getFoto_(id) {
 }
 function delFoto_(id) {
   try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {}
+}
+
+/* ---------- Telegram notifications ----------
+ * Token is stored in Script Properties (never in the sheet or the app). Each PIC's chat id is in APP_AKUN column E. */
+function tgToken_() { return PropertiesService.getScriptProperties().getProperty('TG_TOKEN') || ''; }
+function tgApi_(method, payload, token) {
+  const t = token || tgToken_();
+  if (!t) throw new Error('Bot Telegram belum diatur');
+  const r = UrlFetchApp.fetch('https://api.telegram.org/bot' + t + '/' + method, { method: 'post', payload: payload || {}, muteHttpExceptions: true });
+  const j = JSON.parse(r.getContentText() || '{}');
+  if (!j.ok) throw new Error('Telegram: ' + (j.description || r.getResponseCode()));
+  return j.result;
+}
+function tgSetToken_(token) {
+  token = String(token || '').trim();
+  if (!token) { PropertiesService.getScriptProperties().deleteProperty('TG_TOKEN'); return null; }
+  const me = tgApi_('getMe', {}, token);
+  PropertiesService.getScriptProperties().setProperty('TG_TOKEN', token);
+  return me.username;
+}
+function tgBot_() { if (!tgToken_()) return null; try { return tgApi_('getMe').username; } catch (e) { return null; } }
+/** People who recently pressed Start / wrote to the bot, so the admin can link them to a PIC account. */
+function tgChats_() {
+  const ups = tgApi_('getUpdates', { limit: 100 }), seen = {}, out = [];
+  ups.forEach(u => {
+    const m = u.message || u.edited_message || u.my_chat_member; const c = m && m.chat;
+    if (c && c.type === 'private' && !seen[c.id]) { seen[c.id] = 1; out.push({ id: String(c.id), name: [c.first_name, c.last_name].filter(String).join(' '), username: c.username || '' }); }
+  });
+  return out;
+}
+function tgSend_(chat, text, fileId) {
+  if (!chat) throw new Error('Chat Telegram penerima belum dihubungkan');
+  if (!fileId) return tgApi_('sendMessage', { chat_id: chat, text: text });
+  const blob = DriveApp.getFileById(fileId).getBlob();
+  const photo = /^image\//.test(blob.getContentType());
+  const payload = { chat_id: chat, caption: text.slice(0, 1000) };
+  payload[photo ? 'photo' : 'document'] = blob;
+  return tgApi_(photo ? 'sendPhoto' : 'sendDocument', payload);
+}
+function fmtDate_(ymd) {
+  const b = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'], p = String(ymd).split('-');
+  return +p[2] + ' ' + b[+p[1] - 1] + ' ' + p[0];
+}
+/** Send the PIC the transfer proof of a period, then record when it was sent. */
+function notifyReimb_(id, me) {
+  const per = getJson_('APP_PERIODE', []) || [], p = per.find(x => x.id === id);
+  if (!p || !p.picPaid || !p.picPaid.done) throw new Error('Periode belum ditandai sudah direimburse');
+  const pp = p.picPaid, u = readUsers_().find(x => x.name.toLowerCase() === String(pp.to || '').toLowerCase());
+  if (!u) throw new Error('Akun PIC "' + pp.to + '" tidak ditemukan');
+  if (!u.tg) throw new Error('Telegram ' + u.name + ' belum dihubungkan');
+  const text = 'Reimburse Petty Cash sudah ditransfer\n\n' +
+    'Periode: ' + fmtDate_(p.start) + ' - ' + fmtDate_(p.end) + '\n' +
+    'Nominal: ' + rupiah_(pp.amount) + '\n' +
+    'Tanggal transfer: ' + fmtDate_(pp.at) + '\n' +
+    'Dari: ' + me.name + (pp.note ? '\nCatatan: ' + pp.note : '') + '\n\nBukti transfer terlampir.';
+  tgSend_(u.tg, text, pp.file);
+  pp.notifiedAt = new Date().toISOString();
+  setJson_('APP_PERIODE', per);
+  return pp.notifiedAt;
 }
