@@ -7,7 +7,8 @@ Dirancang oleh **Sovie Y A** · 2026
 ## Fitur
 
 - Input bon per tanggal (Tol, BBM, Parkir, Lain-lain), isi cepat dari bon yang sering dipakai, salin bon satu hari ke tanggal lain
-- Foto struk dari kamera atau galeri (disimpan di Google Drive)
+- Foto struk dari kamera atau galeri, disimpan di Google Drive dengan nama file otomatis
+- Bon tersimpan langsung di sheet FORM UTAMA: input dari aplikasi masuk ke sheet, input di sheet muncul di aplikasi
 - Form Klaim Tanpa Bon/Struk otomatis untuk bon bertanda "Tanpa struk"
 - Laporan Petty Cash mingguan: saldo dipegang otomatis dari saldo akhir periode sebelumnya, rincian pecahan uang, PDF sesuai format kantor
 - Rekap Biaya Transport (PDF), lampiran foto struk (PDF), ekspor Excel
@@ -26,13 +27,22 @@ Dirancang oleh **Sovie Y A** · 2026
    - *Who has access*: **Anyone**
 6. Klik **Deploy**, izinkan akses (Google akan meminta izin ke Spreadsheet dan Drive), lalu salin **Web app URL** (berakhiran `/exec`).
 
-Aplikasi akan membuat sheet `APP_BON`, `APP_PERIODE`, `APP_CONFIG` dan folder Drive `Petty Cash - Foto Struk`. Sheet lain di spreadsheet tidak diubah.
+Aplikasi akan membuat sheet `APP_PERIODE`, `APP_CONFIG` dan folder Drive `Petty Cash - Foto Struk`.
+
+**Bon tersimpan langsung di sheet FORM UTAMA, dua arah.**
+- Bon yang diinput di aplikasi langsung masuk ke FORM UTAMA (kolom No., Tanggal, Kategori, Keperluan, Nilai, Keterangan, Reimburse), urut tanggal.
+- Bon yang diketik langsung di FORM UTAMA muncul di aplikasi saat aplikasi dibuka, setiap 1 menit, atau saat chip status di kanan atas diketuk.
+- Di kanan tabel ditambahkan tiga kolom bantu: *ID Aplikasi* (disembunyikan, jangan dihapus), *Tanpa Struk* (isi `Ya` untuk bon tanpa struk; bon berisi kata "liar" otomatis dianggap tanpa struk), dan *Foto Struk*.
+- Centang *Reimburse* diatur otomatis: dicentang untuk bon di periode sebelum periode terakhir.
+- Kolom lain (misalnya *Periode*) dan sheet laporan lain tidak diubah.
+
+**Foto struk diberi nama otomatis** dan disimpan per bulan, misalnya `Petty Cash - Foto Struk/2026-12/2026-12-03 Tol Limo Utama 1 - Rp 42.000.jpg`. Jika satu bon punya beberapa foto, namanya diberi (1), (2), dst. Nama ikut berubah bila bonnya diedit.
 
 ### 2. Buka aplikasi dan sambungkan
 
 1. Buka alamat GitHub Pages aplikasi ini di HP.
 2. Di menu **Lainnya**, tempel URL Web App dan PIN, lalu tekan **Hubungkan**.
-3. (Pertama kali) Di **Impor arsip**, pilih file `arsip-petty-cash.json` untuk memasukkan data lama. File ini **tidak** ada di repo karena repo bersifat publik.
+3. (Pertama kali) Di **Impor arsip**, pilih file `arsip-petty-cash.json`. Ini memasukkan 35 laporan mingguan lama dan pengaturan nama. Bon yang sudah ada di FORM UTAMA tetap dipakai (tidak dobel). File ini **tidak** ada di repo karena repo bersifat publik.
 
 ### 3. Install di HP
 

@@ -1,6 +1,7 @@
 /**
  * Backend Petty Cash — Google Apps Script
- * Menyimpan data aplikasi di spreadsheet ini (sheet APP_BON, APP_PERIODE, APP_CONFIG)
+ * Bon disimpan langsung di sheet FORM UTAMA (dua arah: input di sheet muncul di aplikasi, dan sebaliknya).
+ * Data periode & pengaturan di sheet APP_PERIODE dan APP_CONFIG,
  * dan foto struk di folder Google Drive "Petty Cash - Foto Struk".
  *
  * Pasang: Extensions > Apps Script, tempel file ini, isi PIN di bawah,
@@ -8,7 +9,7 @@
  */
 const PIN = 'GANTI-PIN-INI';            // samakan dengan PIN yang diisi di aplikasi
 const FOLDER_NAME = 'Petty Cash - Foto Struk';
-const BON_COLS = ['id', 'tanggal', 'kategori', 'keperluan', 'nilai', 'keterangan', 'tanpa_struk', 'foto'];
+const FORM_SHEET = 'FORM UTAMA';     // sheet bon (dibaca & ditulis aplikasi)
 
 function doGet(e) {
   return handle_(e.parameter || {});
@@ -28,7 +29,8 @@ function handle_(req) {
       case 'all': return out_({ ok: true, data: readAll_() });
       case 'putBons': putBons_(req.items || []); return out_({ ok: true });
       case 'delBons': delBons_(req.ids || []); return out_({ ok: true });
-      case 'putPeriodes': setJson_('APP_PERIODE', req.list || []); return out_({ ok: true });
+      case 'putPeriodes': setJson_('APP_PERIODE', req.list || []); syncFormUtama_(); return out_({ ok: true });
+      case 'syncForm': return out_({ ok: true, rows: syncFormUtama_() });
       case 'putConfig': setJson_('APP_CONFIG', req.config || {}); return out_({ ok: true });
       case 'uploadFoto': return out_({ ok: true, id: uploadFoto_(req) });
       case 'getFoto': return out_({ ok: true, data: getFoto_(req.id) });
@@ -57,45 +59,117 @@ function sheet_(name, header) {
   return sh;
 }
 
-/* ---------- bon: one readable row per bon ---------- */
-function bonSheet_() { return sheet_('APP_BON', BON_COLS); }
-function rowToBon_(r) {
-  const d = r[1] instanceof Date ? Utilities.formatDate(r[1], Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(r[1]);
-  const b = { id: String(r[0]), d: d, k: String(r[2]), n: String(r[3]), v: Number(r[4]) || 0 };
-  if (r[5]) b.ket = String(r[5]);
-  if (r[6] === true || String(r[6]).toUpperCase() === 'TRUE' || r[6] === 'Ya') b.ns = true;
-  if (r[7]) b.f = String(r[7]).split(',').filter(String);
-  return b;
+/* ---------- bon: stored directly in FORM UTAMA ----------
+ * The sheet is the single source of truth: rows typed by hand appear in the app, rows from the app appear here.
+ * Columns found by header name: No. | Tanggal | Kategori | Keperluan | Nilai | Keterangan | Reimburse,
+ * plus three helper columns added once to the right: ID Aplikasi (hidden) | Tanpa Struk | Foto Struk.
+ * Other columns (e.g. Periode) and other sheets are never touched. */
+function form_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FORM_SHEET);
+  if (!sh) throw new Error('Sheet "' + FORM_SHEET + '" tidak ditemukan');
+  const lastCol = Math.max(sh.getLastColumn(), 1);
+  const top = sh.getRange(1, 1, Math.min(15, sh.getMaxRows()), lastCol).getDisplayValues();
+  let hr = -1; const col = {};
+  for (let r = 0; r < top.length && hr < 0; r++) {
+    const row = top[r].map(v => String(v).trim().toLowerCase());
+    if (row.indexOf('keperluan') >= 0 && row.some(v => v.indexOf('tanggal') === 0)) {
+      hr = r;
+      row.forEach((v, c) => {
+        if (v === 'id aplikasi') col.id = c; else if (v === 'tanpa struk') col.ns = c; else if (v === 'foto struk') col.foto = c;
+        else if (v.indexOf('no') === 0) col.no = c; else if (v.indexOf('tanggal') === 0) col.tgl = c;
+        else if (v.indexOf('kategori') === 0) col.kat = c; else if (v.indexOf('keperluan') === 0) col.kep = c;
+        else if (v.indexOf('nilai') === 0) col.nil = c; else if (v.indexOf('keterangan') === 0) col.ket = c;
+        else if (v.indexOf('reimburse') === 0) col.rei = c;
+      });
+    }
+  }
+  if (hr < 0 || col.tgl == null || col.kep == null || col.nil == null) throw new Error('Header FORM UTAMA tidak dikenali');
+  // add helper columns once, right of the last used header
+  let next = Math.max.apply(null, top[hr].map((v, c) => String(v).trim() ? c : -1)) + 1;
+  [['id', 'ID Aplikasi'], ['ns', 'Tanpa Struk'], ['foto', 'Foto Struk']].forEach(([k, label]) => {
+    if (col[k] == null) {
+      if (next >= sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
+      sh.getRange(hr + 1, next + 1).setValue(label).setFontWeight('bold');
+      if (k === 'id') sh.hideColumns(next + 1);
+      col[k] = next++;
+    }
+  });
+  const c0 = Math.min.apply(null, Object.keys(col).map(k => col[k]));
+  const c1 = Math.max.apply(null, Object.keys(col).map(k => col[k]));
+  return { sh, col, c0, width: c1 - c0 + 1, start: hr + 2 };
 }
-function bonToRow_(b) {
-  return [b.id, b.d, b.k, b.n, Number(b.v) || 0, b.ket || '', b.ns ? 'Ya' : '', (b.f || []).join(',')];
+function toYmd_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const m = String(v).trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+  if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return y + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2); }
+  const m2 = String(v).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m2 ? m2[0] : '';
 }
+function toNum_(v) {
+  if (typeof v === 'number') return v;
+  const s = String(v).replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+  return Number(s) || 0;
+}
+/** Read every filled row; rows typed by hand get an ID written back so the app can edit them. */
 function readBons_() {
-  const sh = bonSheet_();
-  const n = sh.getLastRow() - 1;
+  const F = form_(), n = F.sh.getLastRow() - F.start + 1;
   if (n < 1) return [];
-  return sh.getRange(2, 1, n, BON_COLS.length).getValues().filter(r => r[0]).map(rowToBon_);
+  const rng = F.sh.getRange(F.start, F.c0 + 1, n, F.width), vals = rng.getValues();
+  const g = (r, k) => r[F.col[k] - F.c0];
+  const out = []; let wrote = false;
+  vals.forEach(r => {
+    const d = toYmd_(g(r, 'tgl')), name = String(g(r, 'kep') || '').trim();
+    if (!d || !name) return;
+    let id = String(g(r, 'id') || '').trim();
+    if (!id) { id = 'g' + Utilities.getUuid().replace(/-/g, '').slice(0, 12); r[F.col.id - F.c0] = id; wrote = true; }
+    const b = { id: id, d: d, k: String(g(r, 'kat') || 'Lain-lain').trim(), n: name, v: toNum_(g(r, 'nil')) };
+    const ket = String(g(r, 'ket') || '').trim(); if (ket) b.ket = ket;
+    const ns = String(g(r, 'ns') || '').trim().toLowerCase();
+    if (ns === 'ya' || ns === 'true' || g(r, 'ns') === true || (!ns && /liar/i.test(name))) b.ns = true;
+    const f = String(g(r, 'foto') || '').trim(); if (f) b.f = f.split(',').map(x => x.trim()).filter(String);
+    out.push(b);
+  });
+  if (wrote) rng.setValues(vals);
+  return out;
+}
+/** Rewrite the bon columns from a full list, sorted by date; the Reimburse tick follows the periods. */
+function writeBons_(bons) {
+  const F = form_(), sh = F.sh, col = F.col;
+  const per = (getJson_('APP_PERIODE', []) || []).slice().sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
+  const cutoff = per.length >= 2 ? per[per.length - 2].end : '';
+  bons = bons.slice().sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.id < b.id ? -1 : 1));
+  const needed = bons.length, have = Math.max(0, sh.getMaxRows() - F.start + 1);
+  if (needed > have) sh.insertRowsAfter(sh.getMaxRows(), needed - have + 20);
+  const total = Math.max(needed, sh.getLastRow() - F.start + 1, 1);
+  const rng = sh.getRange(F.start, F.c0 + 1, total, F.width), vals = rng.getValues();
+  for (let i = 0; i < total; i++) {
+    const b = bons[i], r = vals[i];
+    const set = (k, v) => { if (col[k] != null) r[col[k] - F.c0] = v; };
+    if (b) {
+      const p = b.d.split('-');
+      set('no', i + 1); set('tgl', new Date(+p[0], +p[1] - 1, +p[2])); set('kat', b.k); set('kep', b.n);
+      set('nil', Number(b.v) || 0); set('ket', b.ket || ''); set('rei', !!(cutoff && b.d <= cutoff));
+      set('id', b.id); set('ns', b.ns ? 'Ya' : ''); set('foto', (b.f || []).join(','));
+    } else {
+      ['no', 'tgl', 'kat', 'kep', 'nil', 'ket', 'id', 'ns', 'foto'].forEach(k => set(k, '')); set('rei', false);
+    }
+  }
+  rng.setValues(vals);
+  if (col.rei != null) { const cb = sh.getRange(F.start, col.rei + 1, total, 1); if (!cb.getDataValidation()) cb.insertCheckboxes(); }
+  sh.getRange(F.start, col.tgl + 1, Math.max(needed, 1), 1).setNumberFormat('d/m/yyyy');
+  return needed;
 }
 function putBons_(items) {
-  const sh = bonSheet_();
-  sh.getRange('B:B').setNumberFormat('@'); // keep dates as yyyy-mm-dd text
-  const n = sh.getLastRow() - 1;
-  const ids = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(r => String(r[0])) : [];
-  const add = [];
-  items.forEach(b => {
-    const i = ids.indexOf(String(b.id));
-    if (i >= 0) sh.getRange(i + 2, 1, 1, BON_COLS.length).setValues([bonToRow_(b)]);
-    else add.push(bonToRow_(b));
-  });
-  if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, BON_COLS.length).setValues(add);
+  const bons = readBons_(), byId = {};
+  bons.forEach((b, i) => byId[b.id] = i);
+  items.forEach(b => { if (byId[b.id] != null) bons[byId[b.id]] = b; else bons.push(b); });
+  writeBons_(bons);
+  items.forEach(nameFotos_);
 }
-function delBons_(delIds) {
-  const sh = bonSheet_();
-  const n = sh.getLastRow() - 1;
-  if (n < 1) return;
-  const ids = sh.getRange(2, 1, n, 1).getValues().map(r => String(r[0]));
-  for (let i = ids.length - 1; i >= 0; i--) if (delIds.indexOf(ids[i]) >= 0) sh.deleteRow(i + 2);
+function delBons_(ids) {
+  writeBons_(readBons_().filter(b => ids.indexOf(b.id) < 0));
 }
+function syncFormUtama_() { return writeBons_(readBons_()); }
 
 /* ---------- periods & config: JSON in cell A1 ---------- */
 function getJson_(name, def) {
@@ -118,15 +192,16 @@ function readAll_() {
 }
 
 function importAll_(req) {
-  if (req.bon) {
-    const sh = bonSheet_();
-    if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, BON_COLS.length).clearContent();
-    sh.getRange('B:B').setNumberFormat('@');
-    const rows = req.bon.map(bonToRow_);
-    if (rows.length) sh.getRange(2, 1, rows.length, BON_COLS.length).setValues(rows);
-  }
   if (req.periode) setJson_('APP_PERIODE', req.periode);
   if (req.config) setJson_('APP_CONFIG', req.config);
+  if (req.bon) {
+    // keep rows already in FORM UTAMA; archive rows that match one (same date, name, value) take its place
+    const cur = readBons_(), key = b => b.d + '|' + String(b.n).trim().toLowerCase() + '|' + Number(b.v);
+    const pool = {}; req.bon.forEach(b => { (pool[key(b)] = pool[key(b)] || []).push(b); });
+    const merged = cur.map(b => { const m = (pool[key(b)] || []).shift(); return m ? Object.assign({}, m, { k: b.k, ket: b.ket || m.ket }) : b; });
+    Object.keys(pool).forEach(k => pool[k].forEach(b => merged.push(b)));
+    writeBons_(merged);
+  }
 }
 
 /* ---------- photos in Drive ---------- */
@@ -134,10 +209,33 @@ function folder_() {
   const it = DriveApp.getFoldersByName(FOLDER_NAME);
   return it.hasNext() ? it.next() : DriveApp.createFolder(FOLDER_NAME);
 }
+function monthFolder_(ymd) {
+  const ym = String(ymd || '').slice(0, 7) || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM');
+  const root = folder_(), it = root.getFoldersByName(ym);
+  return it.hasNext() ? it.next() : root.createFolder(ym);
+}
+function rupiah_(v) { return 'Rp ' + String(Math.round(Number(v) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+/** Name each photo after its bon: "2026-12-03 Tol Limo Utama 1 - Rp 42.000 (2).jpg", in a month subfolder. */
+function nameFotos_(b) {
+  const ids = b.f || [];
+  ids.forEach((id, i) => {
+    try {
+      const file = DriveApp.getFileById(id);
+      const clean = String(b.n || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+      const name = b.d + ' ' + clean + ' - ' + rupiah_(b.v) + (ids.length > 1 ? ' (' + (i + 1) + ')' : '') + '.jpg';
+      if (file.getName() !== name) file.setName(name);
+      const target = monthFolder_(b.d);
+      const parents = file.getParents();
+      let inTarget = false; const others = [];
+      while (parents.hasNext()) { const p = parents.next(); if (p.getId() === target.getId()) inTarget = true; else others.push(p); }
+      if (!inTarget) file.moveTo(target);
+    } catch (e) {}
+  });
+}
 function uploadFoto_(req) {
   const bytes = Utilities.base64Decode(req.data);
   const blob = Utilities.newBlob(bytes, req.type || 'image/jpeg', req.name || ('struk-' + Date.now() + '.jpg'));
-  const file = folder_().createFile(blob);
+  const file = monthFolder_(req.d).createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); // so the app can show the thumbnail
   return file.getId();
 }

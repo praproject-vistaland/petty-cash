@@ -156,7 +156,7 @@ nav.tabs svg{width:22px;height:22px}
 <div class="app">
   <header class="top">
     <div><h1>Petty Cash</h1><small id="sub">Laporan kas kecil</small></div>
-    <span class="chip" id="sync">Memuat…</span>
+    <button class="chip" id="sync" type="button" title="Ketuk untuk muat ulang" style="cursor:pointer">Memuat…</button>
   </header>
   <main id="view"><div class="empty">Memuat data…</div></main>
   <p class="credit">Dirancang oleh <b>Sovie Y A</b> · 2026</p>
@@ -239,6 +239,8 @@ async function pull(){if(!api())return;if(outbox().length){await flush();if(outb
   try{const j=await call({action:'all'});if(outbox().length)return;applyAll(j.data);S.err='';S.loaded=1}catch(e){S.err=e.message}setSync();render()}
 async function init(){lsLoad();S.loaded=!!Object.keys(S.months).length;setSync();render();
   addEventListener('online',()=>{S.err='';pull()});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pull()});
+  setInterval(()=>{if(document.visibilityState==='visible'&&!S.sheet)pull()},60000);
+  $('sync').addEventListener('click',async()=>{if(!api())return;toast('Memuat ulang dari Google Sheet…');await pull();toast(S.err?'Gagal: '+S.err:'Data terbaru dimuat')});
   if(!api()){if(tab()!=='atur')location.hash='#atur';return}await pull()}
 function setSync(){const e=$('sync');const n=outbox().length;
   if(!api()){e.textContent='Belum tersambung'}else if(n){e.textContent=(S.err?'Offline · ':'Menyimpan · ')+n+' tertunda';e.title=S.err||''}else if(S.err){e.textContent='Offline';e.title=S.err}else{e.textContent='Tersimpan';e.title=''}
@@ -318,7 +320,7 @@ function vAtur(){const c=S.cfg;const F=(k,l,t)=>'<label class="fl" for="cf_'+k+'
   '<label class="fl" for="apiU">URL Web App</label><input class="f" id="apiU" placeholder="https://script.google.com/macros/s/…/exec" value="'+esc(A.url||'')+'">'+
   '<label class="fl" for="apiP">PIN</label><input class="f" id="apiP" type="password" autocomplete="off" value="'+esc(A.pin||'')+'">'+
   '<div class="acts"><button class="btn ink" data-act="apiSave">'+(A.url?'Simpan &amp; muat ulang data':'Hubungkan')+'</button></div></section>'+
-  (A.url?'<section class="card"><h2>Impor arsip</h2><p class="mut sm" style="margin:6px 0 10px">Pilih file <b>arsip-petty-cash.json</b>. Data di Google Sheet akan <b>diganti</b> isi file ini.</p><label class="btn" style="width:100%"><input type="file" id="impF" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px">Pilih file arsip…</label></section>':'')+
+  (A.url?'<section class="card"><h2>Impor arsip</h2><p class="mut sm" style="margin:6px 0 10px">Pilih file <b>arsip-petty-cash.json</b>. Berisi laporan mingguan lama &amp; pengaturan nama. Bon yang sudah ada di FORM UTAMA tetap dipakai (tidak dobel).</p><label class="btn" style="width:100%"><input type="file" id="impF" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px">Pilih file arsip…</label></section>':'')+
   '<section class="card" id="instC"><h2>Install di HP</h2><p class="mut sm" style="margin:6px 0 10px" id="instT">'+(isStandalone()?'Aplikasi sudah terpasang.':/iphone|ipad/i.test(navigator.userAgent)?'Di Safari: tekan tombol Bagikan, lalu pilih “Tambah ke Layar Utama”.':'Di Chrome: tekan tombol di bawah, atau menu ⋮ lalu “Install aplikasi”.')+'</p>'+(window.__bip&&!isStandalone()?'<button class="btn pri" style="width:100%" data-act="install">Install aplikasi</button>':'')+'</section>'+
   '<section class="card"><h2>Data</h2><p class="mut sm" style="margin:6px 0 10px">'+all.length+' bon · total Rp '+rp(tot)+' · '+S.periods.length+' periode. '+(api()?'Tersimpan di Google Sheet Anda; tetap bisa input saat offline dan terkirim otomatis saat online.':'<b>Belum tersambung</b> ke Google Sheet.')+'</p><button class="btn ink" style="width:100%" data-act="xlsx">Unduh Excel (Form Utama + Periode)</button></section>'+
   '<section class="card"><h2>Kop laporan</h2>'+F('pt','Nama PT')+F('proyek','Proyek')+F('kas','Kas')+F('kota','Kota (tanda tangan)')+F('plafon','Plafon petty cash (Rp)',1)+'</section>'+
@@ -357,7 +359,7 @@ const b64=blob=>new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(Stri
 async function upPhoto(file){const st=S.sheet;if(!st||st.type!=='bon')return;if(!api()){toast('Hubungkan aplikasi ke Google Sheet dulu (menu Lainnya).');return}
   if(!navigator.onLine){toast('Upload foto butuh internet.');return}
   st.busy=(st.busy||0)+1;drawPh();
-  try{const blob=await shrink(file);const r=await call({action:'uploadFoto',type:'image/jpeg',name:'struk-'+$('bd').value+'-'+Date.now()+'.jpg',data:await b64(blob)});st.f.push(r.id);st.fresh.push(r.id)}
+  try{const blob=await shrink(file);const r=await call({action:'uploadFoto',type:'image/jpeg',d:$('bd').value,name:$('bd').value+' '+($('bn').value.trim()||'struk')+'.jpg',data:await b64(blob)});st.f.push(r.id);st.fresh.push(r.id)}
   catch(e){toast('Gagal mengunggah foto ('+e.message+')')}
   st.busy--;drawPh()}
 async function dropAssets(ids){for(const id of ids||[]){try{await call({action:'delFoto',id})}catch(e){}}}
@@ -503,7 +505,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.sheet)$('sheet').
 document.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='impF'&&t.files[0]){const f=t.files[0];t.value='';let d;try{d=JSON.parse(await f.text())}catch(e){toast('File bukan JSON yang valid');return}
     if(!Array.isArray(d.bon)||!Array.isArray(d.periode)){toast('Isi file tidak sesuai format arsip');return}
-    if(!await ask('Impor arsip?',d.bon.length+' bon dan '+d.periode.length+' periode akan menggantikan data di Google Sheet.','Impor'))return;
+    if(!await ask('Impor arsip?',d.bon.length+' bon dan '+d.periode.length+' periode akan digabung dengan FORM UTAMA. Laporan periode diganti isi file.','Impor'))return;
     toast('Mengimpor…');try{await call({action:'import',bon:d.bon,periode:d.periode,config:d.config||null});setOut([]);await pull();toast('Arsip diimpor: '+d.bon.length+' bon')}catch(e){toast('Gagal impor: '+e.message)}return}
   if(t.id==='nsP'){S.nsP=t.value;S.nsLim=30;render();return}
   if(t.dataset.cf){const k=t.dataset.cf;S.cfg[k]=k==='plafon'?+t.value.replace(/\D/g,''):t.value.trim();saveCfg();setSync();toast('Pengaturan tersimpan');return}
