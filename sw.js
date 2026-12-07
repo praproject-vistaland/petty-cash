@@ -1,5 +1,5 @@
 // Petty Cash service worker: app shell works offline; data calls always go to the network.
-const CACHE = 'pettycash-v12';
+const CACHE = 'pettycash-v14';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

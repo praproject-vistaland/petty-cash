@@ -110,15 +110,21 @@ Semua bukti tersimpan di Google Drive, folder `Petty Cash - Foto Struk/Bukti Rei
 - Data tidak pernah disimpan di repo ini. Repo hanya berisi kode aplikasi.
 
 
-## Form Klaim Perjalanan Dinas + Rekap Biaya Transport
+## Form Klaim Perjalanan Dinas, Lampiran, dan Rekap Biaya Transport
 
-Satu PDF A4 berisi dua lembar A5: bagian atas adalah Form Pengajuan Klaim Perjalanan Dinas (FRM-A.HRG.28-01.01), bagian bawah adalah Rekap Biaya Transport (FRM-A.HRG.28-02.00). Potong di garis putus-putus.
+Setiap periode menghasilkan dua PDF.
 
-- **Admin:** isi pilihan no. rekening di **Pengaturan → Klaim perjalanan dinas**. Departemen dan nama atasan juga diatur di sana.
-- **Per tanggal:** di menu Bon, buka **📎 Lampiran & keterangan perjalanan**. Pilih rekening, isi tujuan, lalu tekan **Unduh PDF Klaim Dinas + Rekap Transport**.
-- **Per periode:** di halaman periode, tekan **Unduh PDF Klaim Perjalanan Dinas + Rekap Transport**.
-- **Kolom yang terisi otomatis:**
-  - Total diambil dari total bon.
-  - Terbilang ditulis dari nilai total.
-  - Deskripsi diambil dari keterangan perjalanan (satu baris = satu poin).
-  - Kolom BBM, Tol, Parkir, dan Lain-lain diisi sesuai kategori bon.
+**1. Form Klaim Dinas + Lampiran (A4)**, dengan urutan:
+- Form Pengajuan Klaim Perjalanan Dinas (FRM-A.HRG.28-01.01), satu form per tanggal perjalanan. Satu lembar A4 memuat dua form A5 (atas dan bawah), lalu potong di garis putus-putus.
+- Lampiran Bon & Dokumentasi per tanggal:
+  - Foto bon diberi nomor sesuai jam di struk.
+  - Bon tanpa struk dicetak sebagai Form Klaim Tanpa Bon/Struk (FRM-A.HRG.28-03.00) di lembar yang sama.
+  - Keterangan perjalanan ada di paling bawah.
+  - Foto kegiatan dicetak di lembar berikutnya.
+
+**2. Rekap Biaya Transport (lembar tersendiri, kertas A4 potret, form ukuran A5 di setengah atas)** (FRM-A.HRG.28-02.00). Berisi semua tanggal dalam periode. Kolom BBM, Tol, Parkir, dan Lain-lain diisi sesuai kategori bon.
+
+**Cara pakai:**
+- **Admin:** isi pilihan no. rekening di **Pengaturan → Klaim perjalanan dinas**.
+- **Per tanggal:** buka **📎 Lampiran & keterangan perjalanan**, pilih rekening, isi tujuan, lalu tekan **Unduh PDF Form Klaim + Lampiran**.
+- **Per periode:** buka halaman periode, lalu pilih **Unduh PDF Form Klaim Dinas + Lampiran Bon & Dokumentasi** atau **Unduh PDF Rekap Biaya Transport**.

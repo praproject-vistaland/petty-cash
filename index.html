@@ -482,7 +482,7 @@ function renderPeriod(){const p=S.periods.find(x=>x.id===S.sheet.id);if(!p){clos
   '<div class="sum"><span>Total uang dipegang</span><span class="num">'+rp(c.uang)+'</span><span>Bon akan di-reimburse</span><span class="num">'+rp(c.kredit)+'</span><span><b>Total uang &amp; bon</b></span><span class="num"><b>'+rp(c.uang+c.kredit)+'</b></span>'+
   '<span class="sm" style="grid-column:1/-1;color:'+(c.selisih===0?'var(--ok)':'var(--acc)')+'">'+(c.selisih===0?'✓ Uang fisik cocok dengan saldo '+rp(c.akhir):'Selisih '+(c.selisih>0?'+':'−')+rp(Math.abs(c.selisih))+' terhadap saldo '+rp(c.akhir))+'</span></div>'+
   '<h3>Rekap biaya transport</h3>'+(rk.length?'<div class="scroll"><table class="rk"><tr><th>Tanggal</th><th>BBM</th><th>Tol</th><th>Parkir</th><th>Lain</th><th style="text-align:left">Tujuan</th></tr>'+rk.map(r=>'<tr><td>'+esc(fRek(r.d))+'</td><td>'+rp(r.BBM)+'</td><td>'+rp(r.Tol)+'</td><td>'+rp(r.Parkir)+'</td><td>'+rp(r['Lain-lain'])+'</td><td><input'+dis+' data-tj="'+r.d+'" value="'+esc(tj[r.d]||'')+'" placeholder="mis. BPN Bogor Timur" aria-label="Tujuan '+esc(fRek(r.d))+'"></td></tr>').join('')+'</table></div>':'<p class="mut sm">Tidak ada rincian bon di rentang tanggal ini.</p>')+
-  '<div class="acts"><button class="btn ink" data-act="pdf-lap">Unduh PDF Laporan Petty Cash</button>'+(rk.length?'<button class="btn" data-act="pdf-lamp-p">Unduh PDF Lampiran Bon &amp; Dokumentasi</button>':'')+(rk.length?'<button class="btn" data-act="pdf-rek">Unduh PDF Klaim Perjalanan Dinas + Rekap Transport</button>':'')+(bonIn(p.start,p.end).some(b=>(b.f||[]).length)?'<button class="btn" data-act="pdf-ph">Unduh PDF Lampiran Foto Struk</button>':'')+(nsDays(p.start,p.end).length?'<button class="btn" data-act="pdf-kl">Unduh PDF Form Tanpa Struk ('+nsDays(p.start,p.end).length+')</button>':'')+
+  '<div class="acts"><button class="btn ink" data-act="pdf-lap">Unduh PDF Laporan Petty Cash</button>'+(rk.length?'<button class="btn" data-act="pdf-lamp-p">Unduh PDF Form Klaim Dinas + Lampiran Bon &amp; Dokumentasi</button>':'')+(rk.length?'<button class="btn" data-act="pdf-rek">Unduh PDF Rekap Biaya Transport</button>':'')+(bonIn(p.start,p.end).some(b=>(b.f||[]).length)?'<button class="btn" data-act="pdf-ph">Unduh PDF Lampiran Foto Struk</button>':'')+(nsDays(p.start,p.end).length?'<button class="btn" data-act="pdf-kl">Unduh PDF Form Tanpa Struk ('+nsDays(p.start,p.end).length+')</button>':'')+
   (!A?'':isLast&&!p.rows?'<button class="btn pri" data-act="newp">Tutup periode &amp; mulai baru</button>':'')+(isLast&&p.rows?'<button class="btn" data-act="reopen">Buka kembali periode ini</button>':'')+(A&&isLast?'<button class="btn dang ghost" data-act="delp">Hapus periode ini</button>':'')+'</div>';
   sb.innerHTML=h;for(const k in keep){const e=$(k);if(e)e.value=keep[k]}sb.scrollTop=top}
 const driveView=id=>'https://drive.google.com/file/d/'+encodeURIComponent(id)+'/view';
@@ -544,8 +544,8 @@ function klaimForm(d,ed,bs){const k=S.tripDraft.klaim,C=S.cfg,rks=C.rekening||[]
   '<div class="grid2"><div><label class="fl" for="kTot">Total pengajuan (Rp)</label><input class="f num" id="kTot" inputmode="numeric" '+dis+'placeholder="'+rp(sum)+'" value="'+(k.total?rp(k.total):'')+'"></div><div><label class="fl">Departemen</label><input class="f" disabled value="'+esc(C.departemen||'')+'"></div></div>'+
   '<label class="fl" for="kK1">Untuk keperluan biaya (opsional)</label><div class="grid2"><input class="f" id="kK1" '+dis+'value="'+esc(k.kep1||'')+'"><input class="f" id="kK2" '+dis+'value="'+esc(k.kep2||'')+'"></div>'+
   '<label class="fl" for="kTj">Tujuan (kolom TUJUAN di rekap transport)</label><input class="f" id="kTj" '+dis+'placeholder="mis. Cileungsi" value="'+esc(k.tujuan||'')+'">'+
-  '<p class="sm mut" style="margin:6px 0 0">Total kosong = otomatis dari total bon. Deskripsi diambil dari <b>Keterangan perjalanan</b> di atas (satu baris = satu poin). Tujuan kosong = baris pertama keterangan. PDF berisi Form Klaim di atas dan Rekap Biaya Transport di bawah (A4, potong jadi 2 lembar A5).</p>'+
-  '<div class="acts"><button class="btn ink" data-act="dinasPdf" data-d="'+d+'">Unduh PDF Klaim Dinas + Rekap Transport</button></div></div>'}
+  '<p class="sm mut" style="margin:6px 0 0">Total kosong = otomatis dari total bon. Deskripsi diambil dari <b>Keterangan perjalanan</b> di atas (satu baris = satu poin). Tujuan kosong = baris pertama keterangan. PDF A4 berisi Form Klaim (A5) lalu Lampiran Bon &amp; Dokumentasi. Rekap Biaya Transport seluruh periode diunduh dari halaman periode.</p>'+
+  '<div class="acts"><button class="btn ink" data-act="dinasPdf" data-d="'+d+'">Unduh PDF Form Klaim + Lampiran</button></div></div>'}
 function rkIdx(no){const rks=S.cfg.rekening||[];const i=rks.findIndex(r=>r.no===no);return i<0?0:i}
 function syncKlaim(){const t=S.tripDraft;if(!t||!$('kNm'))return;const k=t.klaim=t.klaim||{};k.nama=$('kNm').value.trim();const r=$('kRk');if(r){const x=(S.cfg.rekening||[])[+r.value];if(x)k.rek=x.no}k.total=+($('kTot').value||'').replace(/\D/g,'')||0;k.kep1=$('kK1').value.trim();k.tujuan=$('kTj').value.trim();k.kep2=$('kK2').value.trim()}
 function dokList(ed){const t=S.tripDraft;return t.dok.length?t.dok.map((x,i)=>'<div class="row" style="gap:10px;margin-bottom:8px"><img src="'+thumb(x.file,300)+'" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:var(--soft)"><input class="f g1" data-dokcap="'+i+'" '+(ed?'':'disabled ')+'placeholder="Lokasi, mis. BPN Bogor II (Cileungsi)" value="'+esc(x.cap||'')+'">'+(ed?'<button class="btn ghost dang" style="min-height:40px" data-act="dokDel" data-i="'+i+'" aria-label="Hapus">×</button>':'')+'</div>').join('')+(S.tripDraft.busy?'<p class="sm mut">Mengunggah…</p>':''):(S.tripDraft.busy?'<p class="sm mut">Mengunggah…</p>':'<p class="sm mut">Belum ada foto dokumentasi.</p>')}
@@ -560,15 +560,15 @@ const imgCache={};
 async function imgData(id){if(imgCache[id])return imgCache[id];const r=await call({action:'getFoto',id});const url='data:'+r.data.type+';base64,'+r.data.data;
   const im=await new Promise(ok=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=url});return imgCache[id]=im?{url,w:im.naturalWidth,h:im.naturalHeight,fmt:/png/i.test(r.data.type)?'PNG':'JPEG'}:null}
 function fitGrid(n,W,H){let best=null;for(let c=1;c<=Math.min(n,5);c++){const r=Math.ceil(n/c),cw=(W-(c-1)*4)/c,ch=(H-(r-1)*4)/r,sc=Math.min(cw/0.75,ch);if(!best||sc>best.sc)best={c,r,cw,ch,sc}}return best}
-async function pdfLampiran(dates,name){const doc=await PDF();let first=true,cnt=0,tot=0;
+async function pdfLampiran(dates,name,pre){const doc=await PDF();let first=!(pre&&await pre(doc)),cnt=0,tot=0;
   for(const d of dates){const bs=dayBons(d),t=tripOf(d);if(!bs.length&&!t.ket&&!(t.dok||[]).length)continue;
     if(!first)doc.addPage();first=false;const L=12,W=186;
     doc.setFont('times','bold');doc.setFontSize(14);doc.text('LAMPIRAN BON PERJALANAN',105,14,{align:'center'});
     doc.setFont('times','normal');doc.setFontSize(10.5);doc.text(fDayLong(d)+'   ·   PIC: '+([...new Set(bs.map(b=>b.by).filter(Boolean))].join(', ')||S.cfg.pic||'-')+'   ·   Total: Rp '+rp(bs.reduce((s,b)=>s+(+b.v||0),0)),105,20,{align:'center'});
     const numbered=bs.map((b,i)=>({...b,no:i+1})),withPhoto=numbered.filter(b=>(b.f||[]).length),noPhoto=numbered.filter(b=>!(b.f||[]).length);
-    const ketLines=doc.splitTextToSize(t.ket||'-',W-6),notes=noPhoto.map(b=>b.no+'. '+b.n+(b.ket?' ('+b.ket+')':'')+' = Rp. '+rp(b.v)+(b.ns?' (tanpa struk)':''));
+    const nsB=noPhoto.filter(b=>b.ns),kk=.66,formH=nsB.length?128*kk:0;const ketLines=doc.splitTextToSize(t.ket||'-',W-6),notes=noPhoto.filter(b=>!b.ns).map(b=>b.no+'. '+b.n+(b.ket?' ('+b.ket+')':'')+' = Rp. '+rp(b.v)+(b.ns?' (tanpa struk)':''));
     const noteLines=notes.length?doc.splitTextToSize(notes.join('\n'),W-6):[];
-    const ketH=10+ketLines.length*4.6,noteH=noteLines.length?8+noteLines.length*4.4:0,top=25,bottom=297-10-ketH-(noteH?noteH+3:0)-3;
+    const ketH=10+ketLines.length*4.6,noteH=noteLines.length?8+noteLines.length*4.4:0,top=25,bottom=297-10-ketH-(noteH?noteH+3:0)-(formH?formH+3:0)-3;
     if(withPhoto.length){const g=fitGrid(withPhoto.length,W,bottom-top);
       for(let i=0;i<withPhoto.length;i++){const b=withPhoto[i],cx=L+(i%g.c)*(g.cw+4),cy=top+Math.floor(i/g.c)*(g.ch+4);cnt++;toast('Menyusun foto bon '+cnt+'…');
         const im=await imgData(b.f[0]).catch(()=>null);const capH=6,aw=g.cw,ah=g.ch-capH;
@@ -577,8 +577,9 @@ async function pdfLampiran(dates,name){const doc=await PDF();let first=true,cnt=
         doc.setFillColor(255,255,255);doc.circle(cx+4.5,cy+4.5,3.6,'F');doc.setDrawColor(40);doc.circle(cx+4.5,cy+4.5,3.6,'S');doc.setFont('times','bold');doc.setFontSize(10);doc.text(String(b.no),cx+4.5,cy+5.9,{align:'center'});
         doc.setFont('times','normal');doc.setFontSize(8);doc.text(doc.splitTextToSize((b.jam?b.jam+' · ':'')+b.n+' · Rp '+rp(b.v),aw)[0],cx+aw/2,cy+g.ch-1.5,{align:'center'})}}
     else{doc.setFontSize(10);doc.text('Belum ada foto bon untuk tanggal ini.',105,top+10,{align:'center'})}
-    let y=297-10-ketH-(noteH?noteH+3:0);
-    if(noteH){doc.setDrawColor(120);doc.rect(L,y,W,noteH);doc.setFont('times','bold');doc.setFontSize(10);doc.text('Catatan (tanpa foto bon):',L+3,y+5);doc.setFont('times','normal');doc.text(noteLines,L+3,y+10);y+=noteH+3}
+    let y=297-10-ketH-(noteH?noteH+3:0)-(formH?formH+3:0);
+    if(formH){drawKlaimK(doc,L+(W-174*kk)/2,y,kk,d,nsB);y+=formH+3}
+    if(noteH){doc.setDrawColor(120);doc.rect(L,y,W,noteH);doc.setFont('times','bold');doc.setFontSize(10);doc.text('Catatan (bon belum difoto):',L+3,y+5);doc.setFont('times','normal');doc.text(noteLines,L+3,y+10);y+=noteH+3}
     doc.setDrawColor(40);doc.rect(L,y,W,ketH);doc.setFont('times','bold');doc.setFontSize(10.5);doc.text('Keterangan perjalanan:',L+3,y+5.5);doc.setFont('times','normal');doc.text(ketLines,L+3,y+11);
     const dok=(t.dok||[]);if(dok.length){doc.addPage();doc.setFont('times','bold');doc.setFontSize(14);doc.text('DOKUMENTASI PERJALANAN',105,14,{align:'center'});doc.setFont('times','normal');doc.setFontSize(10.5);doc.text(fDayLong(d),105,20,{align:'center'});
       const cols=dok.length<=2?1:2,rows=Math.ceil(dok.length/cols),cw=(W-(cols-1)*6)/cols,ch=(297-25-12-(rows-1)*6)/rows;
@@ -632,6 +633,13 @@ async function pdfLap(p){const doc=await PDF();const C=S.cfg,c=calc(p);let s=c.a
   T('('+C.pemegang+')',cx1,y+36,{align:'center'},'bold',11);T('('+C.pemeriksa+')',cx2,y+36,{align:'center'},'bold',11);
   await save('Petty Cash '+fShort(p.start)+' - '+fShort(p.end)+'.pdf',doc.output('blob'))}
 const fLong2=s=>{const d=pd(s);return String(d.getDate()).padStart(2,'0')+' '+BLN[d.getMonth()]+' '+d.getFullYear()};
+function drawKlaimK(doc,x,y0,k,d,items){const C=S.cfg,w=174*k,h=128*k,tot=items.reduce((s,b)=>s+(+b.v||0),0),F=z=>doc.setFontSize(z*k);doc.setDrawColor(0);doc.setLineWidth(.3);doc.rect(x,y0,w,h);
+  doc.setFont('helvetica','bold');F(13);doc.text('FORM KLAIM TANPA BON / STRUK',x+w/2,y0+12*k,{align:'center'});F(10.5);doc.setFont('helvetica','normal');
+  [['Nama yang mengajukan',C.pengaju],['Tanggal transaksi',fKlaim(d)],['Total biaya yang diajukan','Rp '+rp(tot)]].forEach((r,i)=>{const yy=y0+(26+i*7)*k;doc.text(r[0],x+8*k,yy);doc.text(':',x+58*k,yy);doc.text(r[1],x+62*k,yy)});
+  let yy=y0+52*k;doc.text('Alasan tidak adanya bon / struk:',x+8*k,yy);yy+=7*k;
+  items.forEach((b,i)=>{const ln=doc.splitTextToSize((b.no||i+1)+'. '+b.n+'  Rp. '+rp(b.v),w-20*k);if(yy<y0+86*k){doc.text(ln,x+8*k,yy);yy+=ln.length*5.2*k}});
+  const sy=y0+92*k,x1=x+w*.27,x2=x+w*.73;doc.text('Diajukan oleh,',x1,sy,{align:'center'});doc.text('Diketahui & Disetujui oleh,',x2,sy,{align:'center'});doc.text(C.pengaju||'',x1,sy+24*k,{align:'center'});doc.text(C.penyetuju||'',x2,sy+24*k,{align:'center'});
+  F(8.5);doc.text(C.kodeKlaim||'',x+4*k,y0+h-3*k);return h}
 function drawKlaim(doc,y0,d,items){const C=S.cfg,x=18,w=174,h=128,tot=items.reduce((s,b)=>s+b.v,0);doc.setLineWidth(.3);doc.rect(x,y0,w,h);
   doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('FORM KLAIM TANPA BON / STRUK',x+w/2,y0+12,{align:'center'});doc.setFontSize(10.5);doc.setFont('helvetica','normal');
   [['Nama yang mengajukan',C.pengaju],['Tanggal transaksi',fKlaim(d)],['Total biaya yang diajukan','Rp '+rp(tot)]].forEach((r,i)=>{const yy=y0+26+i*7;doc.text(r[0],x+8,yy);doc.text(':',x+58,yy);doc.text(r[1],x+62,yy)});
@@ -691,12 +699,13 @@ function drawDinas(doc,o,logo,oy){oy=oy||0;const s=.27,X=p=>6.16+p*s,Y=p=>oy+3+p
 function rekRows(dates){return dates.map(d=>{const r={d,BBM:0,Tol:0,Parkir:0,'Lain-lain':0};dayBons(d).forEach(b=>r[katOf(b.k)]+=+b.v||0);return r}).filter(r=>r.BBM+r.Tol+r.Parkir+r['Lain-lain'])}
 function tujuanOf(d,tuj){const k=tripOf(d).klaim||{};return k.tujuan||(tuj||{})[d]||(tripOf(d).ket||'').split('\n')[0].replace(/^\d+[.)]\s*/,'')}
 /* satu PDF A4: atas = Form Pengajuan Klaim Perjalanan Dinas (A5), bawah = Rekap Biaya Transport (A5) */
-async function pdfDinas(dates,name,tuj){const o=dinasData(dates);if(!o.days.length){toast('Belum ada bon untuk tanggal ini');return}
+/* Form klaim: satu form per tanggal, 2 form A5 per lembar A4 (atas & bawah) */
+async function drawDinasPages(doc,dates){const ds=dates.filter(d=>dayBons(d).length);if(!ds.length)return false;const logo=await logoData();
   if(!(S.cfg.rekening||[]).length)toast('Belum ada pilihan rekening (Pengaturan)');
-  const doc=await PDF();drawDinas(doc,o,await logoData(),0);
-  doc.setLineDashPattern([1.5,1.5],0);doc.setLineWidth(.2);doc.setDrawColor(150);doc.line(4,148.5,206,148.5);doc.setLineDashPattern([],0);
-  const rows=rekRows(o.days.map(x=>x.d)),tj={};rows.forEach(r=>tj[r.d]=tujuanOf(r.d,tuj));drawRekapA5(doc,rows,tj,148.5);
-  await save(name,doc.output('blob'))}
+  ds.forEach((d,i)=>{if(i&&i%2===0)doc.addPage();const top=i%2===0;drawDinas(doc,dinasData([d]),logo,top?0:148.5);
+    if(top&&i+1<ds.length){doc.setLineDashPattern([1.5,1.5],0);doc.setLineWidth(.2);doc.setDrawColor(150);doc.line(4,148.5,206,148.5);doc.setLineDashPattern([],0);doc.setDrawColor(0)}});return true}
+async function pdfKlaimLamp(dates,name){return pdfLampiran(dates,name,doc=>drawDinasPages(doc,dates))}
+if(location.protocol==='file:')window.__T={pdfKlaimLamp:(...a)=>pdfKlaimLamp(...a),pdfRekap:(...a)=>pdfRekap(...a)};
 function drawRekapA5(doc,rows,tj,oy){oy=oy||0;const s=.4,X=p=>11.4+p*s,Y=p=>oy+4+p*s,C=S.cfg;
   const T=(t,px,py,al,st,sz)=>{doc.setFont('helvetica',st||'normal');doc.setFontSize(sz||10);doc.text(String(t),X(px),Y(py),al?{align:al}:{})};
   const E=[8,32,100,167,234,301,370,460],cx=i=>(E[i]+E[i+1])/2;doc.setDrawColor(0);doc.setTextColor(0);doc.setLineWidth(.3);
@@ -715,7 +724,9 @@ function drawRekapA5(doc,rows,tj,oy){oy=oy||0;const s=.4,X=p=>11.4+p*s,Y=p=>oy+4
   T('Diajukan oleh,',97.5,280,'center','bold',10);T('Diketahui & Disetujui oleh,',232.5,280,'center','bold',10);
   T(C.pengajuSingkat||C.pengaju||'',97.5,322,'center','normal',9.5);T(C.atasan||'(atasan langsung)',C.atasan?232.5:169,322,C.atasan?'center':null,C.atasan?'normal':'italic',9.5);
   T(C.kodeRekap||'FRM-A.HRG.28-02.00',8,343,null,'normal',10)}
-async function pdfRekap(p){return pdfDinas(rekapRows(p).map(r=>r.d),'Klaim Dinas + Rekap Transport '+fShort(p.start)+' - '+fShort(p.end)+'.pdf',p.tujuan)}
+/* Rekap biaya transport: lembar A5 tersendiri, semua tanggal dalam periode */
+async function pdfRekap(p){const rows=rekRows(rekapRows(p).map(r=>r.d));if(!rows.length){toast('Belum ada bon untuk direkap');return}const tj={};rows.forEach(r=>tj[r.d]=tujuanOf(r.d,p.tujuan));
+  const doc=await PDF();drawRekapA5(doc,rows,tj,0);doc.setLineDashPattern([1.5,1.5],0);doc.setLineWidth(.2);doc.setDrawColor(150);doc.line(4,148.5,206,148.5);doc.setLineDashPattern([],0);doc.setDrawColor(0);await save('Rekap Biaya Transport '+fShort(p.start)+' - '+fShort(p.end)+'.pdf',doc.output('blob'))}
 async function pdfFoto(p){const list=bonIn(p.start,p.end).filter(b=>(b.f||[]).length).reverse();const doc=await PDF();let n=0;
   for(const b of list)for(const id of b.f){let url;try{const r=await call({action:'getFoto',id});url='data:'+r.data.type+';base64,'+r.data.data}catch(e){continue}
     const im=await new Promise(ok=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=url});if(!im)continue;
@@ -756,11 +767,11 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]
   if(a==='kpdf-all'){const p=S.periods.find(x=>x.id===S.nsP);const days=(p?nsDays(p.start,p.end):nsDays()).slice().reverse();run('Membuat PDF',()=>pdfKlaim(days,'Form Klaim Tanpa Struk '+(p?fShort(p.start)+' - '+fShort(p.end):'semua')+'.pdf'));return}
   if(a==='openp'){openPeriod(t.dataset.id);return}
   if(a==='trip'){tripSheet(t.dataset.d);return}
-  if((a==='dinasPdf'||a==='rekTripPdf')){const d=t.dataset.d;if(S.sheet&&S.sheet.type==='trip'&&canTrip(d))saveTrip(d,true);run('Menyusun form klaim',()=>pdfDinas([d],'Klaim Dinas + Rekap Transport '+fShort(d)+'.pdf'));return}
+  if((a==='dinasPdf'||a==='rekTripPdf')){const d=t.dataset.d;if(S.sheet&&S.sheet.type==='trip'&&canTrip(d))saveTrip(d,true);run('Menyusun klaim & lampiran',()=>pdfKlaimLamp([d],'Klaim Dinas + Lampiran '+fShort(d)+'.pdf'));return}
   if(a==='rkAdd'){const no=$('rkNo').value.trim(),an=$('rkAn').value.trim(),bank=$('rkBank').value.trim();if(!no||!an||!bank){toast('Isi no. rekening, atas nama, dan bank');return}S.cfg.rekening=[...(S.cfg.rekening||[]),{no,an,bank}];saveCfg();lsSave();render();toast('Rekening ditambahkan');return}
   if(a==='rkDel'){const rk=[...(S.cfg.rekening||[])];rk.splice(+t.dataset.i,1);S.cfg.rekening=rk;saveCfg();lsSave();render();toast('Rekening dihapus');return}
   if(a==='tripSave'&&S.sheet&&S.sheet.type==='trip'){saveTrip(S.sheet.d);closeSheet();render();return}
-  if(a==='tripPdf'){const d=t.dataset.d;if(S.sheet&&S.sheet.type==='trip'&&canTrip(d))saveTrip(d,true);run('Menyusun lampiran',()=>pdfLampiran([d],'Lampiran '+fShort(d)+'.pdf'));return}
+  if(a==='tripPdf'){const d=t.dataset.d;if(S.sheet&&S.sheet.type==='trip'&&canTrip(d))saveTrip(d,true);run('Menyusun klaim & lampiran',()=>pdfKlaimLamp([d],'Klaim Dinas + Lampiran '+fShort(d)+'.pdf'));return}
   if(a==='dokDel'&&S.sheet&&S.sheet.type==='trip'){document.querySelectorAll('[data-dokcap]').forEach(e=>{const x=S.tripDraft.dok[+e.dataset.dokcap];if(x)x.cap=e.value});S.tripDraft.dok.splice(+t.dataset.i,1);$('dokList').innerHTML=dokList(true);return}
   if(!ADM()&&['newp','firstp','pec','pecAuto','reopen','delp','uAdd','uDel','payPic','payFin','unpayPic','unpayFin','tgResend','tgSave','tgFind','tgPick','tgTest'].includes(a)){toast('Hanya admin');return}
   if(a==='newp'||a==='firstp'){if(S.sheet)closeSheet();newPeriod();return}
@@ -784,7 +795,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]
   if(a==='unpayFin'&&P){if(!await ask('Batalkan bukti finance?','Status periode kembali belum selesai. File bukti tetap tersimpan di Drive.','Batalkan')){openPeriod(P.id);return}P.finPaid={done:false};savePeriods(1);openPeriod(P.id);render();return}
   if(a==='pdf-lap'&&P){run('Membuat PDF',()=>pdfLap(P));return}
   if(a==='pdf-ph'&&P){run('Menyusun foto',()=>pdfFoto(P));return}
-  if(a==='pdf-lamp-p'&&P){const ds=rekapRows(P).map(r=>r.d);run('Menyusun lampiran',()=>pdfLampiran(ds,'Lampiran '+fShort(P.start)+' - '+fShort(P.end)+'.pdf'));return}
+  if(a==='pdf-lamp-p'&&P){const ds=rekapRows(P).map(r=>r.d);run('Menyusun klaim & lampiran',()=>pdfKlaimLamp(ds,'Klaim Dinas + Lampiran '+fShort(P.start)+' - '+fShort(P.end)+'.pdf'));return}
   if(a==='pdf-rek'&&P){run('Membuat PDF',()=>pdfRekap(P));return}
   if(a==='pdf-kl'&&P){run('Membuat PDF',()=>pdfKlaim(nsDays(P.start,P.end).slice().reverse(),'Form Klaim Tanpa Struk '+fShort(P.start)+' - '+fShort(P.end)+'.pdf'));return}
   if(a==='reopen'&&P){P.rows=null;savePeriods(1);renderPeriod();render();toast('Periode dibuka kembali');return}
