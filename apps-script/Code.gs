@@ -30,7 +30,7 @@ function doGet(e) {
 }
 function doPost(e) {
   let body = {};
-  try { body = JSON.parse(e.postData.contents || '{}'); } catch (err) { return out_({ ok: false, error: 'bad_json' }); }
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { logErr_({ action: 'doPost' }, err); return out_({ ok: false, error: 'bad_json' }); }
   return handle_(body);
 }
 
@@ -115,12 +115,22 @@ function handle_(req) {
       default: return out_({ ok: false, error: 'unknown_action' });
     }
   } catch (err) {
+    logErr_(req, err);
     return out_({ ok: false, error: String(err && err.message || err) });
   } finally {
     try { lock.releaseLock(); } catch (e) {}
   }
 }
 
+/** Keep the last 200 errors in sheet APP_LOG (no PIN or file data is written). */
+function logErr_(req, err) {
+  try {
+    const sh = sheet_('APP_LOG', ['Waktu', 'Pengguna', 'Aksi', 'Error', 'Detail']);
+    const info = req && req.action === 'uploadFoto' ? 'kind=' + req.kind + ' type=' + req.type + ' size=' + String(req.data || '').length : '';
+    sh.appendRow([new Date(), String(req && req.user || ''), String(req && req.action || ''), String(err && err.message || err), info + (err && err.stack ? ' | ' + String(err.stack).slice(0, 300) : '')]);
+    if (sh.getLastRow() > 201) sh.deleteRows(2, sh.getLastRow() - 201);
+  } catch (e) {}
+}
 function out_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -318,7 +328,8 @@ function uploadFoto_(req) {
   if (req.kind === 'bukti') { const root = folder_(), it = root.getFoldersByName('Bukti Reimburse'); target = it.hasNext() ? it.next() : root.createFolder('Bukti Reimburse'); }
   else target = monthFolder_(req.d);
   const file = target.createFile(blob);
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); // so the app can show the thumbnail
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } // so the app can show the thumbnail
+  catch (e) { logErr_({ action: 'setSharing', user: '' }, e); }
   return file.getId();
 }
 function getFoto_(id) {

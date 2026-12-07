@@ -215,7 +215,11 @@ function rowsOf(p){return p.rows||liveRows(p)}
 function prevOf(p){const ps=periods();const i=ps.findIndex(x=>x.id===p.id);return i>0?ps[i-1]:null}
 function awalOf(p){if(!p.rows){const pv=prevOf(p);if(pv)return calc(pv).akhir}return +p.awal||0}
 function calc(p){const rows=rowsOf(p),kredit=rows.reduce((s,r)=>s+(+r.v||0),0),awal=awalOf(p),debit=+p.debit||0,akhir=awal+debit-kredit;
-  const uang=DEN.reduce((s,d)=>s+d*(+(p.pecahan||{})[d]||0),0);return{rows,kredit,awal,debit,akhir,uang,selisih:uang-akhir}}
+  const auto=!hasPec(p);const pec=auto?autoPec(akhir):p.pecahan;
+  const uang=DEN.reduce((s,d)=>s+d*(+pec[d]||0),0);return{rows,kredit,awal,debit,akhir,uang,selisih:uang-akhir,pec,auto}}
+/* denominations: filled automatically from the closing balance (largest notes first) until the admin edits them */
+function hasPec(p){return !!p.pecahan&&Object.values(p.pecahan).some(v=>+v>0)}
+function autoPec(n){const o={};n=Math.max(0,Math.round(+n||0));for(const d of DEN){const q=Math.floor(n/d);if(q){o[d]=q;n-=q*d}}return o}
 /* reimbursed: explicit tick by admin; older periods without a tick count as reimbursed unless they are the latest */
 function isReimb(p){if(p.picPaid)return !!p.picPaid.done;if(p.reimbursed!=null)return !!p.reimbursed;const ps=periods();return ps[ps.length-1]!==p&&ps[ps.length-1]?.id!==p.id}
 function legacyDone(p){const ps=periods();return ps[ps.length-1]?.id!==p.id}
@@ -391,14 +395,14 @@ function readBon(){const n=$('bn').value.trim(),v=+$('bv').value.replace(/\D/g,'
   if(!ADM()&&S.openFrom&&d<S.openFrom){toast('PIC hanya bisa input bon mulai '+fShort(S.openFrom));return null}
   const o={d,k,n,v,ket:$('bket').value.trim()};const by=S.sheet.by||(S.me&&S.me.name);if(by)o.by=by;if($('bns').checked)o.ns=true;if(S.sheet.f.length)o.f=[...S.sheet.f];return o}
 function drawPh(){const e=$('phs');if(!e||!S.sheet)return;e.innerHTML=S.sheet.f.map(id=>'<div class="th"><img src="'+thumb(id,400)+'" alt="Foto struk" data-act="phview" data-id="'+esc(id)+'" loading="lazy">'+(S.sheet.ro?'':'<button type="button" data-act="phdel" data-id="'+esc(id)+'" aria-label="Hapus foto">×</button>')+'</div>').join('')+(S.sheet.busy?'<div class="th up">Mengunggah…</div>':'')}
-function shrink(file){return new Promise((ok)=>{const u=URL.createObjectURL(file);const im=new Image();im.onload=()=>{const m=1600,sc=Math.min(1,m/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>ok(b||file),'image/jpeg',.82)};im.onerror=()=>{URL.revokeObjectURL(u);ok(file)};im.src=u})}
+function shrink(file){return new Promise((ok)=>{const u=URL.createObjectURL(file);const im=new Image();im.onload=()=>{const m=1400,sc=Math.min(1,m/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>ok(b||file),'image/jpeg',.82)};im.onerror=()=>{URL.revokeObjectURL(u);ok(file)};im.src=u})}
 const thumb=(id,w)=>'https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=w'+w;
 const b64=blob=>new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]);fr.readAsDataURL(blob)});
 async function upPhoto(file){const st=S.sheet;if(!st||st.type!=='bon')return;if(!api()){toast('Hubungkan aplikasi ke Google Sheet dulu (menu Lainnya).');return}
   if(!navigator.onLine){toast('Upload foto butuh internet.');return}
   st.busy=(st.busy||0)+1;drawPh();
   try{const blob=await shrink(file);const r=await call({action:'uploadFoto',type:'image/jpeg',d:$('bd').value,name:$('bd').value+' '+($('bn').value.trim()||'struk')+'.jpg',data:await b64(blob)});st.f.push(r.id);st.fresh.push(r.id)}
-  catch(e){toast('Gagal mengunggah foto ('+e.message+')')}
+  catch(e){errBox('Gagal mengunggah foto',e,file)}
   st.busy--;drawPh()}
 async function dropAssets(ids){for(const id of ids||[]){try{await call({action:'delFoto',id})}catch(e){}}}
 function findBon(id){for(const ym in S.months){const i=(S.months[ym]||[]).findIndex(b=>b.id===id);if(i>=0)return{ym,i,b:S.months[ym][i]}}return null}
@@ -423,7 +427,7 @@ function renderPeriod(){const p=S.periods.find(x=>x.id===S.sheet.id);if(!p){clos
   reimbHtml(p,c,A)+
   '<div class="grid2">'+PF('start','Mulai','date')+PF('end','Sampai','date')+(!p.rows&&prevOf(p)?'<div><label class="fl" for="pf_awal">Saldo petty cash dipegang</label><input class="f" id="pf_awal" readonly value="'+rp(c.awal)+'" style="background:var(--soft)"><div class="sm mut" style="margin-top:4px">Otomatis = saldo akhir periode '+esc(fRange(prevOf(p).start,prevOf(p).end))+'</div></div>':PF('awal','Saldo petty cash dipegang'))+PF('debit','Reimburse (debit)')+PF('cetak','Tanggal tanda tangan','date')+'</div>'+
   paperReport(p)+
-  '<h3>Rincian uang petty cash dipegang</h3><div class="pec">'+DEN.map(d=>{const q=+(p.pecahan||{})[d]||0;return '<span class="num">'+rp(d)+'</span><span class="st">'+(A?'<button data-act="pec" data-den="'+d+'" data-dl="-1" aria-label="Kurangi '+d+'">−</button>':'')+'<span>'+q+'</span>'+(A?'<button data-act="pec" data-den="'+d+'" data-dl="1" aria-label="Tambah '+d+'">+</button>':'')+'</span><span class="num r" style="min-width:80px">'+rp(d*q)+'</span>'}).join('')+'</div>'+
+  '<div class="row sp" style="margin:22px 0 10px"><h3 style="margin:0">Rincian uang petty cash dipegang</h3>'+(c.auto?'<span class="tag okt">Otomatis</span>':(A?'<button class="btn ghost sm" style="min-height:36px" data-act="pecAuto">Isi otomatis</button>':''))+'</div>'+(c.auto&&A?'<p class="sm mut" style="margin:-4px 0 8px">Diisi otomatis dari saldo akhir. Ubah dengan − / + bila uang fisiknya berbeda.</p>':'')+'<div class="pec">'+DEN.map(d=>{const q=+c.pec[d]||0;return '<span class="num">'+rp(d)+'</span><span class="st">'+(A?'<button data-act="pec" data-den="'+d+'" data-dl="-1" aria-label="Kurangi '+d+'">−</button>':'')+'<span>'+q+'</span>'+(A?'<button data-act="pec" data-den="'+d+'" data-dl="1" aria-label="Tambah '+d+'">+</button>':'')+'</span><span class="num r" style="min-width:80px">'+rp(d*q)+'</span>'}).join('')+'</div>'+
   '<div class="sum"><span>Total uang dipegang</span><span class="num">'+rp(c.uang)+'</span><span>Bon akan di-reimburse</span><span class="num">'+rp(c.kredit)+'</span><span><b>Total uang &amp; bon</b></span><span class="num"><b>'+rp(c.uang+c.kredit)+'</b></span>'+
   '<span class="sm" style="grid-column:1/-1;color:'+(c.selisih===0?'var(--ok)':'var(--acc)')+'">'+(c.selisih===0?'✓ Uang fisik cocok dengan saldo '+rp(c.akhir):'Selisih '+(c.selisih>0?'+':'−')+rp(Math.abs(c.selisih))+' terhadap saldo '+rp(c.akhir))+'</span></div>'+
   '<h3>Rekap biaya transport</h3>'+(rk.length?'<div class="scroll"><table class="rk"><tr><th>Tanggal</th><th>BBM</th><th>Tol</th><th>Parkir</th><th>Lain</th><th style="text-align:left">Tujuan</th></tr>'+rk.map(r=>'<tr><td>'+esc(fRek(r.d))+'</td><td>'+rp(r.BBM)+'</td><td>'+rp(r.Tol)+'</td><td>'+rp(r.Parkir)+'</td><td>'+rp(r['Lain-lain'])+'</td><td><input'+dis+' data-tj="'+r.d+'" value="'+esc(tj[r.d]||'')+'" placeholder="mis. BPN Bogor Timur" aria-label="Tujuan '+esc(fRek(r.d))+'"></td></tr>').join('')+'</table></div>':'<p class="mut sm">Tidak ada rincian bon di rentang tanggal ini.</p>')+
@@ -456,19 +460,24 @@ function reimbHtml(p,c,A){const pp=p.picPaid||{},fp=p.finPaid||{};const pics=(S.
     '<label class="fl">Bukti transfer ke PIC</label>'+bkPicker('pic')+'<div class="acts"><button class="btn pri" data-act="payPic">Tandai sudah direimburse &amp; kirim ke Telegram</button></div></div>'}
   else h+='<div class="rb"><h4>Reimburse untuk Anda</h4><span class="sm mut">'+(fin?'Uang dari finance sudah diterima admin, segera ditransfer ke Anda.':'Menunggu reimburse dari finance.')+'</span></div>';
   return h}
+function errBox(title,e,file){const msg=(e&&(e.message||String(e)))||'tanpa keterangan';const det=file?'File: '+(file.name||'-')+' · '+(file.type||'tipe tidak diketahui')+' · '+Math.round((file.size||0)/1024)+' KB':'';
+  const back=S.sheet;const html='<p><b>'+esc(msg)+'</b></p>'+(det?'<p class="sm mut">'+esc(det)+'</p>':'')+'<p class="sm mut">Screenshot pesan ini dan kirim ke pembuat aplikasi. Detail juga tercatat di sheet APP_LOG.</p>';
+  const ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:80;background:rgba(3,20,28,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML='<div style="background:var(--card);border-radius:16px;padding:18px;max-width:420px;width:100%"><h2 style="margin:0 0 8px">'+esc(title)+'</h2>'+html+'<button class="btn ink" style="width:100%;margin-top:8px">Tutup</button></div>';
+  ov.querySelector('button').onclick=()=>ov.remove();document.body.appendChild(ov);if(back&&back.type==='period')renderPeriod()}
 async function upBukti(file,kind){const st=S.sheet;if(!st||st.type!=='period')return;const P=S.periods.find(x=>x.id===st.id);if(!navigator.onLine){toast('Upload bukti butuh internet');return}
   st.bk=st.bk||{};st.bk[kind]={busy:1};renderPeriod();
   try{const pdf=file.type==='application/pdf';const blob=pdf?file:await shrink(file);const type=pdf?'application/pdf':'image/jpeg';
     const who=kind==='pic'?'Bukti TF ke '+(($('rpTo')||{}).value||'PIC'):'Bukti Reimburse Finance';
     const r=await call({action:'uploadFoto',kind:'bukti',type,name:P.start+' sd '+P.end+' - '+who+(pdf?'.pdf':'.jpg'),data:await b64(blob)});
-    st.bk[kind]={file:r.id,type}}catch(e){delete st.bk[kind];toast('Gagal mengunggah bukti ('+e.message+')')}
+    st.bk[kind]={file:r.id,type}}catch(e){delete st.bk[kind];errBox('Gagal mengunggah bukti',e,file)}
   renderPeriod()}
 async function saveNow(){savePeriods(1);for(let i=0;i<120&&outbox().length;i++){if(!flushing){S.err='';await flush();if(outbox().length&&S.err)break}else await new Promise(r=>setTimeout(r,250))}if(outbox().length)throw new Error(S.err||'Belum tersimpan, periksa internet')}
 function openPeriod(id){openSheet({type:'period',id},'','', '');renderPeriod()}
 function newPeriod(){const L=lastP();if(!L){const t=wkStart(today());S.periods.push({id:'p'+t+'-'+uid().slice(-4),start:t,end:addD(t,6),awal:+S.cfg.plafon||0,debit:0,cetak:addD(t,6),pecahan:{},rows:null,tujuan:{}});savePeriods(1);render();return}
   const c=calc(L);const st=addD(L.end,1);const en=addD(st,(2-pd(st).getDay()+7)%7);
   ask('Mulai periode baru?','Periode '+fRange(L.start,L.end)+' ditutup dan rinciannya dikunci. Periode baru '+fRange(st,en)+' dimulai dengan saldo dipegang '+rp(c.akhir)+' dan reimburse '+rp(c.kredit)+'.','Mulai').then(ok=>{if(!ok)return;
-    L.awal=awalOf(L);L.rows=liveRows(L);if(L.reimbursed==null)L.reimbursed=false;const np={id:'p'+st+'-'+uid().slice(-4),start:st,end:en,awal:c.akhir,debit:c.kredit,cetak:en,pecahan:{},rows:null,tujuan:{},reimbursed:false};S.periods.push(np);savePeriods(1);render();openPeriod(np.id);toast('Periode baru dimulai')})}
+    L.awal=awalOf(L);L.rows=liveRows(L);if(!hasPec(L))L.pecahan={...calc(L).pec};if(L.reimbursed==null)L.reimbursed=false;const np={id:'p'+st+'-'+uid().slice(-4),start:st,end:en,awal:c.akhir,debit:c.kredit,cetak:en,pecahan:{},rows:null,tujuan:{},reimbursed:false};S.periods.push(np);savePeriods(1);render();openPeriod(np.id);toast('Periode baru dimulai')})}
 
 /* ---------- PDF ---------- */
 const LIB={pdf:'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',at:'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',xl:'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'};
@@ -496,7 +505,7 @@ async function pdfLap(p){const doc=await PDF();const C=S.cfg,c=calc(p);let s=c.a
       if(d.section==='foot'){d.cell.styles.halign=ci===2?'center':'right'}}});
   let y=doc.lastAutoTable.finalY+8;if(y>175){doc.addPage();y=16}
   T('Rincian Uang Petty Cash Dipegang',L,y,{},'normal',11);
-  const pr=DEN.map(d=>{const q=+(p.pecahan||{})[d]||0;return[rp(d),String(q),rp(d*q)]});
+  const pr=DEN.map(d=>{const q=+c.pec[d]||0;return[rp(d),String(q),rp(d*q)]});
   const ft=[['TOTAL UANG DI PEGANG',rp(c.uang)],['BON AKAN DI REIMBURSE',rp(c.kredit)],['TOTAL UANG & BON',rp(c.uang+c.kredit)]].map(r=>[{content:r[0],colSpan:2},r[1]]);
   doc.autoTable({startY:y+2,head:[['Pecahan','Qty','Total Nominal']],body:pr.concat(ft),theme:'grid',margin:{left:L},tableWidth:120,
     styles:{font:'times',fontSize:11,textColor:0,lineColor:0,lineWidth:.25,cellPadding:{top:.9,bottom:.9,left:1.5,right:1.5},minCellHeight:5.6},
@@ -563,10 +572,11 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]
   if(a==='kpdf'){const d=t.dataset.d;const it=allBon().filter(b=>b.d===d&&b.ns);run('Membuat PDF',()=>pdfKlaim([[d,it]],'Form Klaim Tanpa Struk '+fShort(d)+'.pdf'));return}
   if(a==='kpdf-all'){const p=S.periods.find(x=>x.id===S.nsP);const days=(p?nsDays(p.start,p.end):nsDays()).slice().reverse();run('Membuat PDF',()=>pdfKlaim(days,'Form Klaim Tanpa Struk '+(p?fShort(p.start)+' - '+fShort(p.end):'semua')+'.pdf'));return}
   if(a==='openp'){openPeriod(t.dataset.id);return}
-  if(!ADM()&&['newp','firstp','pec','reopen','delp','uAdd','uDel','payPic','payFin','unpayPic','unpayFin','tgResend','tgSave','tgFind','tgPick','tgTest'].includes(a)){toast('Hanya admin');return}
+  if(!ADM()&&['newp','firstp','pec','pecAuto','reopen','delp','uAdd','uDel','payPic','payFin','unpayPic','unpayFin','tgResend','tgSave','tgFind','tgPick','tgTest'].includes(a)){toast('Hanya admin');return}
   if(a==='newp'||a==='firstp'){if(S.sheet)closeSheet();newPeriod();return}
   const P=S.sheet&&S.sheet.type==='period'&&S.periods.find(x=>x.id===S.sheet.id);
-  if(a==='pec'&&P){P.pecahan=P.pecahan||{};const d=t.dataset.den;P.pecahan[d]=Math.max(0,(+P.pecahan[d]||0)+(+t.dataset.dl));savePeriods();renderPeriod();return}
+  if(a==='pecAuto'&&P){P.pecahan={};savePeriods();renderPeriod();toast('Rincian diisi otomatis dari saldo akhir');return}
+  if(a==='pec'&&P){if(!hasPec(P))P.pecahan={...calc(P).pec};P.pecahan=P.pecahan||{};const d=t.dataset.den;P.pecahan[d]=Math.max(0,(+P.pecahan[d]||0)+(+t.dataset.dl));savePeriods();renderPeriod();return}
   if(a==='bkClear'&&P){delete S.sheet.bk[t.dataset.k];renderPeriod();return}
   if(a==='payPic'&&P){if(!ADM())return;const bk=S.sheet.bk&&S.sheet.bk.pic;const to=$('rpTo').value,amt=+$('rpAmt').value.replace(/\D/g,''),at=$('rpAt').value;
     if(!to){toast('Buat akun PIC dulu di menu Lainnya');return}if(!amt){toast('Isi nominal');return}if(!bk||!bk.file){toast('Lampirkan bukti transfer dulu');return}
@@ -578,7 +588,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]
   if(a==='payFin'&&P){if(!ADM())return;const bk=S.sheet.bk&&S.sheet.bk.fin;const amt=+$('rfAmt').value.replace(/\D/g,''),at=$('rfAt').value;
     if(!amt){toast('Isi nominal');return}if(!bk||!bk.file){toast('Lampirkan bukti dari finance dulu');return}
     P.finPaid={done:true,amount:amt,at,file:bk.file,type:bk.type,note:$('rfNote').value.trim()};delete S.sheet.bk.fin;
-    if(!P.rows){P.awal=awalOf(P);P.rows=liveRows(P)}
+    if(!P.rows){P.awal=awalOf(P);P.rows=liveRows(P)}if(!hasPec(P))P.pecahan={...calc(P).pec};
     const ps=periods();const nx=ps[ps.findIndex(x=>x.id===P.id)+1];if(nx&&!nx.rows)nx.debit=amt;
     savePeriods(1);renderPeriod();render();toast('Bukti finance tersimpan. Periode ditutup.'+(nx?' Debit periode berikutnya: '+rp(amt):''));return}
   if(a==='unpayFin'&&P){if(!await ask('Batalkan bukti finance?','Status periode kembali belum selesai. File bukti tetap tersimpan di Drive.','Batalkan')){openPeriod(P.id);return}P.finPaid={done:false};savePeriods(1);openPeriod(P.id);render();return}
