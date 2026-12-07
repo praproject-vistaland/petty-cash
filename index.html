@@ -566,7 +566,7 @@ async function pdfLampiran(dates,name,pre){const doc=await PDF();let first=!(pre
     doc.setFont('times','bold');doc.setFontSize(14);doc.text('LAMPIRAN BON PERJALANAN',105,14,{align:'center'});
     doc.setFont('times','normal');doc.setFontSize(10.5);doc.text(fDayLong(d)+'   ·   PIC: '+([...new Set(bs.map(b=>b.by).filter(Boolean))].join(', ')||S.cfg.pic||'-')+'   ·   Total: Rp '+rp(bs.reduce((s,b)=>s+(+b.v||0),0)),105,20,{align:'center'});
     const numbered=bs.map((b,i)=>({...b,no:i+1})),withPhoto=numbered.filter(b=>(b.f||[]).length),noPhoto=numbered.filter(b=>!(b.f||[]).length);
-    const nsB=noPhoto.filter(b=>b.ns),kk=.66,formH=nsB.length?128*kk:0;const ketLines=doc.splitTextToSize(t.ket||'-',W-6),notes=noPhoto.filter(b=>!b.ns).map(b=>b.no+'. '+b.n+(b.ket?' ('+b.ket+')':'')+' = Rp. '+rp(b.v)+(b.ns?' (tanpa struk)':''));
+    const nsB=noPhoto.filter(b=>b.ns),kk=.56,formH=nsB.length?282*174/329*kk:0;const ketLines=doc.splitTextToSize(t.ket||'-',W-6),notes=noPhoto.filter(b=>!b.ns).map(b=>b.no+'. '+b.n+(b.ket?' ('+b.ket+')':'')+' = Rp. '+rp(b.v)+(b.ns?' (tanpa struk)':''));
     const noteLines=notes.length?doc.splitTextToSize(notes.join('\n'),W-6):[];
     const ketH=10+ketLines.length*4.6,noteH=noteLines.length?8+noteLines.length*4.4:0,top=25,bottom=297-10-ketH-(noteH?noteH+3:0)-(formH?formH+3:0)-3;
     if(withPhoto.length){const g=fitGrid(withPhoto.length,W,bottom-top);
@@ -633,21 +633,29 @@ async function pdfLap(p){const doc=await PDF();const C=S.cfg,c=calc(p);let s=c.a
   T('('+C.pemegang+')',cx1,y+36,{align:'center'},'bold',11);T('('+C.pemeriksa+')',cx2,y+36,{align:'center'},'bold',11);
   await save('Petty Cash '+fShort(p.start)+' - '+fShort(p.end)+'.pdf',doc.output('blob'))}
 const fLong2=s=>{const d=pd(s);return String(d.getDate()).padStart(2,'0')+' '+BLN[d.getMonth()]+' '+d.getFullYear()};
-function drawKlaimK(doc,x,y0,k,d,items){const C=S.cfg,w=174*k,h=128*k,tot=items.reduce((s,b)=>s+(+b.v||0),0),F=z=>doc.setFontSize(z*k);doc.setDrawColor(0);doc.setLineWidth(.3);doc.rect(x,y0,w,h);
-  doc.setFont('helvetica','bold');F(13);doc.text('FORM KLAIM TANPA BON / STRUK',x+w/2,y0+12*k,{align:'center'});F(10.5);doc.setFont('helvetica','normal');
-  [['Nama yang mengajukan',C.pengaju],['Tanggal transaksi',fKlaim(d)],['Total biaya yang diajukan','Rp '+rp(tot)]].forEach((r,i)=>{const yy=y0+(26+i*7)*k;doc.text(r[0],x+8*k,yy);doc.text(':',x+58*k,yy);doc.text(r[1],x+62*k,yy)});
-  let yy=y0+52*k;doc.text('Alasan tidak adanya bon / struk:',x+8*k,yy);yy+=7*k;
-  items.forEach((b,i)=>{const ln=doc.splitTextToSize((b.no||i+1)+'. '+b.n+'  Rp. '+rp(b.v),w-20*k);if(yy<y0+86*k){doc.text(ln,x+8*k,yy);yy+=ln.length*5.2*k}});
-  const sy=y0+92*k,x1=x+w*.27,x2=x+w*.73;doc.text('Diajukan oleh,',x1,sy,{align:'center'});doc.text('Diketahui & Disetujui oleh,',x2,sy,{align:'center'});doc.text(C.pengaju||'',x1,sy+24*k,{align:'center'});doc.text(C.penyetuju||'',x2,sy+24*k,{align:'center'});
-  F(8.5);doc.text(C.kodeKlaim||'',x+4*k,y0+h-3*k);return h}
-function drawKlaim(doc,y0,d,items){const C=S.cfg,x=18,w=174,h=128,tot=items.reduce((s,b)=>s+b.v,0);doc.setLineWidth(.3);doc.rect(x,y0,w,h);
-  doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('FORM KLAIM TANPA BON / STRUK',x+w/2,y0+12,{align:'center'});doc.setFontSize(10.5);doc.setFont('helvetica','normal');
-  [['Nama yang mengajukan',C.pengaju],['Tanggal transaksi',fKlaim(d)],['Total biaya yang diajukan','Rp '+rp(tot)]].forEach((r,i)=>{const yy=y0+26+i*7;doc.text(r[0],x+8,yy);doc.text(':',x+58,yy);doc.text(r[1],x+62,yy)});
-  let yy=y0+52;doc.text('Alasan tidak adanya bon / struk:',x+8,yy);yy+=7;
-  items.forEach((b,i)=>{const ln=doc.splitTextToSize((i+1)+'. '+b.n+'  Rp. '+rp(b.v),w-20);if(yy<y0+86){doc.text(ln,x+8,yy);yy+=ln.length*5.2}});
-  sig(doc,y0+92,'Diajukan oleh,',C.pengaju,'Diketahui & Disetujui oleh,',C.penyetuju,x+w*.27,x+w*.73);
-  doc.setFontSize(8.5);doc.text(C.kodeKlaim,x+4,y0+h-3);doc.setFontSize(10.5)}
-async function pdfKlaim(days,name){const doc=await PDF();days.forEach(([d,it],i)=>{if(i&&i%2===0)doc.addPage();const top=i%2===0;drawKlaim(doc,top?12:156,d,it);if(top&&i+1<days.length){doc.setLineDashPattern([1.5,1.5],0);doc.setLineWidth(.2);doc.line(8,148.5,202,148.5);doc.setLineDashPattern([],0)}});
+/* Form Klaim Tanpa Bon / Struk (FRM-A.HRG.28-03.00), skala k: 1 = lebar 174 mm */
+function drawKlaimK(doc,x0,y0,k,d,items){const C=S.cfg,s=174/329*k,X=p=>x0+(p-11)*s,Y=p=>y0+(p-8)*s,tot=items.reduce((t,b)=>t+(+b.v||0),0);
+  const fitW=(t,px,st)=>{doc.setFont('helvetica',st);doc.setFontSize(10);return 10*px*s/doc.getTextWidth(t)};
+  const fs=fitW('Nama yang mengajukan',125,'normal'),T=(t,px,py,al,st,z)=>{doc.setFont('helvetica',st||'normal');doc.setFontSize(z||fs);doc.text(String(t),X(px),Y(py),al?{align:al}:{})};
+  doc.setDrawColor(0);doc.setTextColor(0);doc.setLineWidth(Math.max(.2,.35*k));doc.rect(X(11),Y(10),329*s,257*s);
+  doc.addImage(LOGO,'PNG',X(20),Y(15),36*s,16.6*s);
+  const tt='FORM KLAIM TANPA BON / STRUK',tf=Math.min(fitW(tt,236,'bold'),fs*1.35);T(tt,184,33,'center','bold',tf);const tw=doc.getTextWidth(tt);doc.setLineWidth(Math.max(.2,.3*k));doc.line(X(184)-tw/2,Y(37),X(184)+tw/2,Y(37));
+  doc.setLineWidth(Math.max(.2,.35*k));doc.line(X(11),Y(49),X(340),Y(49));doc.setLineWidth(Math.max(.15,.25*k));
+  T('Nama yang mengajukan',16,63);T(':',160,63);doc.line(X(170),Y(67),X(338),Y(67));
+  doc.setFont('helvetica','bold');let nf=fs;doc.setFontSize(nf);while(nf>fs*.6&&doc.getTextWidth(C.pengaju||'')>164*s){nf-=.2;doc.setFontSize(nf)}doc.text(C.pengaju||'',X(254),Y(63),{align:'center'});
+  T('Tanggal transaksi',16,81);T(':',160,81);doc.line(X(170),Y(85),X(305),Y(85));T(fKlaim(d),237,81,'center');
+  T('Total biaya yang diajukan',16,99);T(':',160,99);doc.line(X(170),Y(103),X(305),Y(103));T('Rp',174,99);T(String(tot),281,99,'right');
+  doc.setLineWidth(Math.max(.2,.35*k));doc.line(X(11),Y(121),X(340),Y(121));
+  T('Alasan tidak adanya bon / struk:',16,136);
+  doc.setFont('helvetica','normal');let f=fs,ln;const its=items.map((b,i)=>(b.no||i+1)+'. '+b.n);for(;f>3;f-=.2){doc.setFontSize(f);ln=doc.splitTextToSize(its.join('\n'),320*s);if(ln.length*f*.4<=(158-141)*s)break}
+  doc.text(ln,X(16),Y(141)+f*.36,{lineHeightFactor:1.13});
+  doc.line(X(11),Y(159),X(340),Y(159));doc.setLineWidth(Math.max(.2,.3*k));
+  doc.rect(X(25),Y(177),301*s,72*s);doc.line(X(25),Y(195),X(326),Y(195));doc.line(X(157),Y(177),X(157),Y(249));
+  T('Diajukan oleh,',91,190,'center','bold');T('Diketahui & Disetujui oleh,',248.5,190,'center','bold');
+  if(C.penyetuju){doc.setFont('helvetica','italic');let f=fs*.92;doc.setFontSize(f);while(f>4&&doc.getTextWidth(C.penyetuju)>160*s){f-=.2;doc.setFontSize(f)}doc.text(C.penyetuju,X(241),Y(245),{align:'center'})}
+  T(C.kodeKlaim||'FRM-A.HRG.28-03.00',16,287,null,'normal',fs*.95);return 282*s}
+function drawKlaim(doc,y0,d,items){return drawKlaimK(doc,(210-174*.92)/2,y0,.92,d,items)}
+async function pdfKlaim(days,name){const doc=await PDF();days.forEach(([d,it],i)=>{if(i&&i%2===0)doc.addPage();const top=i%2===0;drawKlaim(doc,top?6:154.5,d,it);if(top&&i+1<days.length){doc.setLineDashPattern([1.5,1.5],0);doc.setLineWidth(.2);doc.line(8,148.5,202,148.5);doc.setLineDashPattern([],0)}});
   await save(name,doc.output('blob'))}
 /* ---------- Form Klaim Perjalanan Dinas & Rekap Biaya Transport (A5 lanskap) ---------- */
 function terbilang(n){n=Math.floor(Math.abs(+n||0));const a=['','Satu','Dua','Tiga','Empat','Lima','Enam','Tujuh','Delapan','Sembilan','Sepuluh','Sebelas'];const j=(x,y)=>x+(y?' '+terbilang(y):'');
@@ -705,7 +713,7 @@ async function drawDinasPages(doc,dates){const ds=dates.filter(d=>dayBons(d).len
   ds.forEach((d,i)=>{if(i&&i%2===0)doc.addPage();const top=i%2===0;drawDinas(doc,dinasData([d]),logo,top?0:148.5);
     if(top&&i+1<ds.length){doc.setLineDashPattern([1.5,1.5],0);doc.setLineWidth(.2);doc.setDrawColor(150);doc.line(4,148.5,206,148.5);doc.setLineDashPattern([],0);doc.setDrawColor(0)}});return true}
 async function pdfKlaimLamp(dates,name){return pdfLampiran(dates,name,doc=>drawDinasPages(doc,dates))}
-if(location.protocol==='file:')window.__T={pdfKlaimLamp:(...a)=>pdfKlaimLamp(...a),pdfRekap:(...a)=>pdfRekap(...a)};
+if(location.protocol==='file:')window.__T={pdfKlaimLamp:(...a)=>pdfKlaimLamp(...a),pdfRekap:(...a)=>pdfRekap(...a),pdfKlaim:(...a)=>pdfKlaim(...a),allBon:()=>allBon()};
 function drawRekapA5(doc,rows,tj,oy){oy=oy||0;const s=.4,X=p=>11.4+p*s,Y=p=>oy+4+p*s,C=S.cfg;
   const T=(t,px,py,al,st,sz)=>{doc.setFont('helvetica',st||'normal');doc.setFontSize(sz||10);doc.text(String(t),X(px),Y(py),al?{align:al}:{})};
   const E=[8,32,100,167,234,301,370,460],cx=i=>(E[i]+E[i+1])/2;doc.setDrawColor(0);doc.setTextColor(0);doc.setLineWidth(.3);
