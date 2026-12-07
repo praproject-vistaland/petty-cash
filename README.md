@@ -56,6 +56,17 @@ Aplikasi akan membuat sheet `APP_PERIODE`, `APP_CONFIG` dan folder Drive `Petty 
 - **Android (Chrome):** tekan **Install aplikasi** di menu Lainnya, atau menu ⋮ → *Install aplikasi*.
 - **iPhone (Safari):** tombol Bagikan → *Tambah ke Layar Utama*.
 
+## Lampiran bon perjalanan
+
+Di menu **Bon**, setiap tanggal punya tombol **📎 Lampiran & keterangan perjalanan**:
+
+- **Urutan bon** mengikuti **Jam di bon** (isi jam yang tertera di struk saat input bon). Bon diberi nomor 1, 2, 3, ... sesuai urutan jam.
+- **Keterangan perjalanan** (tujuan & keperluan) diisi oleh PIC dan dicetak di bagian paling bawah lembar lampiran.
+- **Dokumentasi**: foto kegiatan dengan keterangan lokasi, dicetak di lembar terpisah.
+- **Unduh PDF**: lembar 1 berisi foto bon bernomor, catatan bon tanpa foto (mis. parkir liar), dan keterangan perjalanan; lembar 2 berisi dokumentasi. Dari halaman periode tersedia PDF lampiran untuk semua tanggal sekaligus.
+
+Saat mengunggah foto bon atau dokumentasi, layar **Potong bon** muncul: bingkai otomatis mencari kertas bon (paling akurat bila bon diletakkan di permukaan gelap), sudutnya bisa digeser, dan ada tombol putar.
+
 ## Akun PIC
 
 Admin membuat akun PIC di menu **Lainnya → Akun PIC** (nama + PIN). PIC tidak perlu mendaftar.
@@ -97,3 +108,17 @@ Semua bukti tersimpan di Google Drive, folder `Petty Cash - Foto Struk/Bukti Rei
 - Jika `Code.gs` diubah, buat versi baru: **Deploy → Manage deployments → Edit → Version: New version**. URL tetap sama.
 - Foto struk di Drive dibagikan "siapa saja yang punya link" supaya bisa tampil di aplikasi. Link-nya hanya tersimpan di sheet Anda.
 - Data tidak pernah disimpan di repo ini. Repo hanya berisi kode aplikasi.
+
+
+## Form Klaim Perjalanan Dinas + Rekap Biaya Transport
+
+Satu PDF A4 berisi dua lembar A5: bagian atas adalah Form Pengajuan Klaim Perjalanan Dinas (FRM-A.HRG.28-01.01), bagian bawah adalah Rekap Biaya Transport (FRM-A.HRG.28-02.00). Potong di garis putus-putus.
+
+- **Admin:** isi pilihan no. rekening di **Pengaturan → Klaim perjalanan dinas**. Departemen dan nama atasan juga diatur di sana.
+- **Per tanggal:** di menu Bon, buka **📎 Lampiran & keterangan perjalanan**. Pilih rekening, isi tujuan, lalu tekan **Unduh PDF Klaim Dinas + Rekap Transport**.
+- **Per periode:** di halaman periode, tekan **Unduh PDF Klaim Perjalanan Dinas + Rekap Transport**.
+- **Kolom yang terisi otomatis:**
+  - Total diambil dari total bon.
+  - Terbilang ditulis dari nilai total.
+  - Deskripsi diambil dari keterangan perjalanan (satu baris = satu poin).
+  - Kolom BBM, Tol, Parkir, dan Lain-lain diisi sesuai kategori bon.

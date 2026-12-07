@@ -100,6 +100,17 @@ function handle_(req) {
       case 'delBons': if (!admin) checkPic_(me, null, req.ids); delBons_(req.ids || []); return out_({ ok: true });
       case 'putPeriodes': setJson_('APP_PERIODE', req.list || []); syncFormUtama_(); return out_({ ok: true });
       case 'syncForm': return out_({ ok: true, rows: syncFormUtama_() });
+      case 'putTrip': {
+        const d = String(req.d || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('Tanggal tidak valid');
+        if (!admin && d < openFrom_()) deny_();
+        const all = getJson_('APP_PERJALANAN', {}) || {};
+        const t = req.trip || {}; const k = t.klaim || {}, kl = {};
+        ['nama', 'rek', 'kep1', 'kep2', 'tujuan'].forEach(function (f) { if (k[f]) kl[f] = String(k[f]).slice(0, 200); });
+        if (+k.total > 0) kl.total = Math.round(+k.total);
+        all[d] = { ket: String(t.ket || '').slice(0, 1500), dok: (t.dok || []).slice(0, 12), klaim: kl, by: me.name, at: new Date().toISOString() };
+        if (!all[d].ket && !all[d].dok.length && !Object.keys(kl).length) delete all[d];
+        setJson_('APP_PERJALANAN', all); return out_({ ok: true });
+      }
       case 'putConfig': setJson_('APP_CONFIG', req.config || {}); return out_({ ok: true });
       case 'getUsers': return out_({ ok: true, users: readUsers_() });
       case 'putUsers': writeUsers_((req.users || []).filter(u => String(u.name).toLowerCase() !== ADMIN_NAME.toLowerCase())); return out_({ ok: true });
@@ -148,7 +159,7 @@ function sheet_(name, header) {
 /* ---------- bon: stored directly in FORM UTAMA ----------
  * The sheet is the single source of truth: rows typed by hand appear in the app, rows from the app appear here.
  * Columns found by header name: No. | Tanggal | Kategori | Keperluan | Nilai | Keterangan | Reimburse,
- * plus helper columns added once to the right: ID Aplikasi (hidden) | Tanpa Struk | Foto Struk | Diinput Oleh.
+ * plus helper columns added once to the right: ID Aplikasi (hidden) | Tanpa Struk | Foto Struk | Diinput Oleh | Jam.
  * Other columns (e.g. Periode) and other sheets are never touched. */
 function form_() {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FORM_SHEET);
@@ -161,7 +172,7 @@ function form_() {
     if (row.indexOf('keperluan') >= 0 && row.some(v => v.indexOf('tanggal') === 0)) {
       hr = r;
       row.forEach((v, c) => {
-        if (v === 'id aplikasi') col.id = c; else if (v === 'tanpa struk') col.ns = c; else if (v === 'foto struk') col.foto = c; else if (v === 'diinput oleh') col.by = c;
+        if (v === 'id aplikasi') col.id = c; else if (v === 'tanpa struk') col.ns = c; else if (v === 'foto struk') col.foto = c; else if (v === 'diinput oleh') col.by = c; else if (v === 'jam') col.jam = c;
         else if (v.indexOf('no') === 0) col.no = c; else if (v.indexOf('tanggal') === 0) col.tgl = c;
         else if (v.indexOf('kategori') === 0) col.kat = c; else if (v.indexOf('keperluan') === 0) col.kep = c;
         else if (v.indexOf('nilai') === 0) col.nil = c; else if (v.indexOf('keterangan') === 0) col.ket = c;
@@ -172,7 +183,7 @@ function form_() {
   if (hr < 0 || col.tgl == null || col.kep == null || col.nil == null) throw new Error('Header FORM UTAMA tidak dikenali');
   // add helper columns once, right of the last used header
   let next = Math.max.apply(null, top[hr].map((v, c) => String(v).trim() ? c : -1)) + 1;
-  [['id', 'ID Aplikasi'], ['ns', 'Tanpa Struk'], ['foto', 'Foto Struk'], ['by', 'Diinput Oleh']].forEach(([k, label]) => {
+  [['id', 'ID Aplikasi'], ['ns', 'Tanpa Struk'], ['foto', 'Foto Struk'], ['by', 'Diinput Oleh'], ['jam', 'Jam']].forEach(([k, label]) => {
     if (col[k] == null) {
       if (next >= sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
       sh.getRange(hr + 1, next + 1).setValue(label).setFontWeight('bold');
@@ -214,6 +225,7 @@ function readBons_() {
     if (ns === 'ya' || ns === 'true' || g(r, 'ns') === true || (!ns && /liar/i.test(name))) b.ns = true;
     const f = String(g(r, 'foto') || '').trim(); if (f) b.f = f.split(',').map(x => x.trim()).filter(String);
     const by = String(g(r, 'by') || '').trim(); if (by) b.by = by;
+    const jv = g(r, 'jam'); const jam = jv instanceof Date ? Utilities.formatDate(jv, Session.getScriptTimeZone(), 'HH:mm') : String(jv || '').trim(); if (jam) b.jam = jam;
     out.push(b);
   });
   if (wrote) rng.setValues(vals);
@@ -226,7 +238,7 @@ function writeBons_(bons) {
   // Reimburse tick: a period ticked "sudah direimburse" by admin; older periods without a tick count as reimbursed unless latest
   const reimb = per.map((p, i) => ({ s: p.start, e: p.end, r: p.picPaid ? !!p.picPaid.done : p.reimbursed != null ? !!p.reimbursed : i < per.length - 1 }));
   const isR = d => { for (let i = reimb.length - 1; i >= 0; i--) if (d >= reimb[i].s && d <= reimb[i].e) return reimb[i].r; return false; };
-  bons = bons.slice().sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.id < b.id ? -1 : 1));
+  bons = bons.slice().sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.jam || '99') < (b.jam || '99') ? -1 : (a.jam || '99') > (b.jam || '99') ? 1 : (a.id < b.id ? -1 : 1));
   const needed = bons.length, have = Math.max(0, sh.getMaxRows() - F.start + 1);
   if (needed > have) sh.insertRowsAfter(sh.getMaxRows(), needed - have + 20);
   const total = Math.max(needed, sh.getLastRow() - F.start + 1, 1);
@@ -238,9 +250,9 @@ function writeBons_(bons) {
       const p = b.d.split('-');
       set('no', i + 1); set('tgl', new Date(+p[0], +p[1] - 1, +p[2])); set('kat', b.k); set('kep', b.n);
       set('nil', Number(b.v) || 0); set('ket', b.ket || ''); set('rei', isR(b.d));
-      set('id', b.id); set('ns', b.ns ? 'Ya' : ''); set('foto', (b.f || []).join(',')); set('by', b.by || '');
+      set('id', b.id); set('ns', b.ns ? 'Ya' : ''); set('foto', (b.f || []).join(',')); set('by', b.by || ''); set('jam', b.jam ? "'" + b.jam : '');
     } else {
-      ['no', 'tgl', 'kat', 'kep', 'nil', 'ket', 'id', 'ns', 'foto', 'by'].forEach(k => set(k, '')); set('rei', false);
+      ['no', 'tgl', 'kat', 'kep', 'nil', 'ket', 'id', 'ns', 'foto', 'by', 'jam'].forEach(k => set(k, '')); set('rei', false);
     }
   }
   rng.setValues(vals);
@@ -277,7 +289,7 @@ function setJson_(name, val) {
 }
 
 function readAll_() {
-  return { bon: readBons_(), periode: getJson_('APP_PERIODE', []), config: getJson_('APP_CONFIG', {}) };
+  return { bon: readBons_(), periode: getJson_('APP_PERIODE', []), config: getJson_('APP_CONFIG', {}), trip: getJson_('APP_PERJALANAN', {}) };
 }
 
 function importAll_(req) {
